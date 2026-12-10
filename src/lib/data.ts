@@ -11,8 +11,9 @@ export const CACHE_S = 60;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Fonte de leitura dos leads: view `leads_consolidados` (confirmada no banco-alvo
-// em 2026-07-30). A view é um SELECT sobre a função get_all_leads(), que faz o
-// union das tabelas `yay_<form_id>` — uma por formulário.
+// em 2026-07-30). Desde 2026-12-09 a view é um SELECT sobre get_all_leads_v2()
+// (db/score-novo/apply.sql), que faz o union das tabelas `yay_<form_id>` — uma por
+// formulário — e expõe `score_novo`.
 // Se o schema mudar, ajuste SÓ este bloco (SOURCE / COL).
 const SOURCE = "leads_consolidados";
 const COL = {
@@ -27,7 +28,7 @@ const COL = {
 // aparecendo como ID cru e quebrando o histórico do funil em duas barras. Aqui o
 // form_id novo é apontado pro nome canônico do funil, somando as duas versões.
 // Só cobre casos confirmados por comparação das perguntas — o certo é cadastrar o
-// nome na `forms_names`, mas não temos escrita nesse banco.
+// nome na `forms_names`, mas o app não escreve nesse banco.
 const FORM_ALIAS: Record<string, string> = {
   // 44 leads desde 09/07/2026; 12 das 13 perguntas idênticas ao form abaixo
   "6a4e3e9826348f5cde09d3eb": "Aplicação Direta | Instagram",
@@ -102,6 +103,8 @@ export type LeadsSummary = {
   anterior: Funnel | null;
   daily: Day[];
   byForm: Breakdown;
+  /** `score_novo` do formulário; NULL vira "(sem score novo)". */
+  byScoreNovo: Breakdown;
   byUtm: Record<UtmDim, Breakdown>;
   /** `regiao` qualifica o estado com o país — a audiência não é só do Brasil. */
   byGeo: { pais: Breakdown; regiao: Breakdown };
@@ -122,6 +125,7 @@ type Row = {
   utm_campaign: string | null;
   utm_content: string | null;
   utm_term: string | null;
+  score_novo: number | null;
 };
 
 /** Período resolvido: limites ISO-UTC + como ecoar o filtro na URL. */
@@ -227,6 +231,7 @@ const COLS = [
   COL.submittedAt,
   ...GEO_COLS,
   ...UTM_DIMS.map((d) => `utm_${d}`),
+  "score_novo",
 ].join(", ");
 
 /** Puxa todas as linhas de uma janela, paginando o corte de 1000 do PostgREST. */
@@ -265,13 +270,21 @@ const funnelOf = (rows: Row[]): Funnel => {
   };
 };
 
+const SEM_SCORE_NOVO = "(sem score novo)";
+const valorScore = (label: string) =>
+  label.startsWith("Score ") ? Number(label.slice(6)) : Number.NEGATIVE_INFINITY;
+const ordenarPorScore = (b: Breakdown): Breakdown => ({
+  ...b,
+  rows: [...b.rows].sort((x, y) => valorScore(y.label) - valorScore(x.label)),
+});
+
 /** Data-calendário SP de um instante ISO-UTC, sem depender de Intl. */
 export const spDate = (iso: string) =>
   new Date(Date.parse(iso) - TZ_OFFSET_HOURS * 3600_000).toISOString().slice(0, 10);
 
 /** Mesma leitura, com cache de CACHE_S: a chave é a janela resolvida (muda 1x por dia nas relativas). */
 export const getLeads = (period: Period): Promise<LeadsSummary> =>
-  unstable_cache(() => lerLeads(period), ["leads", period.key, period.from ?? "", period.to ?? ""], {
+  unstable_cache(() => lerLeads(period), ["leads-v2", period.key, period.from ?? "", period.to ?? ""], {
     revalidate: CACHE_S,
   })();
 
@@ -287,6 +300,7 @@ export async function lerLeads(period: Period): Promise<LeadsSummary> {
   ]);
 
   const byFormMap = new Map<string, Count>();
+  const scoreNovoMap = new Map<string, Count>();
   const utmMaps: Record<UtmDim, Map<string, Count>> = {
     source: new Map(),
     content: new Map(),
@@ -316,6 +330,11 @@ export async function lerLeads(period: Period): Promise<LeadsSummary> {
       byFormMap,
       FORM_ALIAS[r.form_id ?? ""] ??
         (r.form_name || r.form_id || "(sem nome)").trim(),
+      agendou,
+    );
+    bump(
+      scoreNovoMap,
+      typeof r.score_novo === "number" ? `Score ${r.score_novo}` : SEM_SCORE_NOVO,
       agendou,
     );
     for (const dim of UTM_DIMS) {
@@ -365,6 +384,8 @@ export async function lerLeads(period: Period): Promise<LeadsSummary> {
     anterior: rowsPrev ? funnelOf(rowsPrev) : null,
     daily: [...dayMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
     byForm: cut(byFormMap),
+    // escala ordinal: ordena pelo score (desc), não pelo volume; NULL por último
+    byScoreNovo: ordenarPorScore(cut(scoreNovoMap)),
     byUtm: {
       source: cut(utmMaps.source),
       content: cut(utmMaps.content),
