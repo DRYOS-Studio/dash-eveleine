@@ -1,10 +1,11 @@
 # Captação Versalhes — dashboard enxuta
 
-Dashboard Next.js **mínima**, três páginas, só leitura e auth por senha única.
+Dashboard Next.js **mínima**, três páginas, só leitura (o app nunca escreve no banco) e auth por
+senha única.
 Versão reduzida do [Funis do Altis](https://github.com/rafaelemeth/funis-do-altis).
 
 - **`/` — Captação:** funil de inscrição (quantos iniciaram, terminaram, agendaram call),
-  com quebra por formulário, geografia e UTM. Fonte: Supabase.
+  com quebra por formulário, score novo, geografia e UTM. Fonte: Supabase.
 - **`/agenda` — Agenda:** o que acontece *depois* do agendamento — reuniões do dia,
   qualificação por score (Score 10 e Score 3), no-show (também por score), cancelamentos, por agenda e por anfitrião. Fonte: API do Calendly,
   enriquecida pelo Supabase (inclusive a `lead_no_shows`, que marca as faltas).
@@ -46,12 +47,17 @@ tamanho grande, exportar SVG de lá, porque `.eps` não é conversível aqui.
 
 A fonte de leads fica num projeto Supabase de **outra org**. O app conecta por env vars em
 runtime (não depende de MCP). A camada de leitura (`src/lib/data.ts`) lê a view
-**`leads_consolidados`** (confirmada contra o banco-alvo em 2026-07-30), que é um `SELECT` sobre
-a função `get_all_leads()` — union das tabelas `yay_<form_id>`, uma por formulário. Colunas
-usadas: `form_id`, `form_name`, `utm_source`, `submitted_at`, `id`. Se o schema mudar, ajuste
+**`leads_consolidados`**, que é um `SELECT` sobre a função `get_all_leads_v2()` — union das
+tabelas `yay_<form_id>`, uma por formulário (as tabelas são criadas e gravadas pelo sync, a
+função `process_yay_lead` no próprio banco). A v2 é a `get_all_leads()` original mais a coluna `score_novo` no
+fim (e o `LIKE 'yay\_%'` com escape); tabela `yay_*` sem essa coluna entra com NULL. O SQL aplicado, o rollback e a definição da
+v1 estão em `db/score-novo/`. Colunas usadas: `form_id`, `form_name`, `utm_source`,
+`submitted_at`, `id`, `score`, `score_novo`. Se o schema mudar, ajuste
 só o bloco `SOURCE`/`COL` no topo de `data.ts`; o resto do código não depende do schema.
 
-Notas do banco (verificadas, **não** alteradas por este app — que é 100% read-only):
+Notas do banco (verificadas). O app só lê. A única mudança feita neste banco a partir deste repo
+foi a migração da view para expor `score_novo`, aplicada à mão em 2026-12-09
+(`db/score-novo/apply.sql`):
 
 - `id` **não** é único na view (sequência por tabela); o par `(form_id, id)` é — daí a
   ordenação de paginação.
@@ -60,7 +66,7 @@ Notas do banco (verificadas, **não** alteradas por este app — que é 100% rea
 - A view é function-backed: cada request re-executa o union inteiro (~60 ms/página no plano
   atual, ~12 páginas em `range=all`). Sem índice pra empurrar filtro.
 - `anon` tem `SELECT` na view, que roda `SECURITY DEFINER` (ignora RLS) → a anon key expõe
-  todos os leads com PII. Não é config desta dash, mas vale revisar no projeto de origem.
+  todos os leads com PII (também via `/rpc/get_all_leads` e `/rpc/get_all_leads_v2`). Não é config desta dash, mas vale revisar no projeto de origem.
 
 ## Calendly (página `/agenda`)
 
