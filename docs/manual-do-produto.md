@@ -217,8 +217,11 @@ colunas antes de usar a assinatura como sinal de venda confirmada.
 Abaixo dos números grandes, as telas repartem o mesmo total por dimensão. Cada quebra é
 uma leitura do **mesmo** conjunto — elas não se somam entre si.
 
-- **Captação:** por funil (cada formulário é um funil separado), por país, por região e
-  pelos cinco UTMs — origem, conteúdo, mídia, campanha e termo.
+- **Captação:** por funil (cada formulário é um funil separado), por score novo, por país, por
+  região e pelos cinco UTMs — origem, conteúdo, mídia, campanha e termo. O **score novo** é a
+  coluna `score_novo` do formulário, gravada ao lado do score antigo; lead sem esse valor
+  aparece como "(sem score novo)". Esse card é ordenado pelo score (maior primeiro), não pelo
+  volume. Agenda e Vendas continuam no score antigo.
 - **Agenda:** por tipo de agenda, por anfitrião, pelo formulário de origem e por `utm_source`.
 - **Vendas:** por origem (UTM), funil, score do lead, quem agendou, closer, forma de
   pagamento, produto e situação do contrato — ordenadas por faturamento e **sem corte em 10**,
@@ -229,8 +232,8 @@ Três convenções valem na Captação e na Agenda (a Vendas só usa o asterisco
 1. **Só as 10 maiores aparecem.** O resto é somado numa linha `(outros)`. O subtítulo do
    card diz quantos grupos distintos existem no total, então dá para saber se a cauda é
    longa.
-2. **O asterisco marca amostra baixa.** Uma taxa calculada sobre menos de 10 reuniões
-   concluídas vem com `*`. Ela aparece, mas é ruído: com 2 reuniões e 1 falta, "50%" não
+2. **O asterisco marca amostra baixa.** Uma taxa calculada sobre pouca amostra vem com `*`:
+   menos de 20 leads na Captação, menos de 10 reuniões concluídas na Agenda. Ela aparece, mas é ruído: com 2 reuniões e 1 falta, "50%" não
    descreve desempenho nenhum. Numa janela de um dia quase toda linha cai nesse caso — é
    justamente onde o número mais enganaria.
 3. **Sem UTM também é um grupo.** Quem chegou sem parâmetro de campanha não some da conta;
@@ -294,7 +297,8 @@ Cinco limites conhecidos, para ninguém tomar decisão em cima de coisa que a da
 | Vendas | No-show do closer | Faltas ÷ reuniões concluídas do anfitrião de mesmo nome na Agenda |
 
 Travessão no lugar do número significa **não medido**, nunca zero. Asterisco na taxa
-significa **menos de 10 reuniões** no denominador.
+significa amostra baixa no denominador: **menos de 20 leads** na Captação, **menos de 10
+reuniões** na Agenda e na Vendas.
 
 ---
 

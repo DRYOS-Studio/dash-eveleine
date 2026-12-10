@@ -506,6 +506,14 @@ async function Conteudo({ sp }: { sp: { range?: string; from?: string; to?: stri
           <TabelaQuebra data={data.byForm} coluna="Formulário" />
         </Card>
 
+        <Card
+          title="Por score novo"
+          sub={`${legenda(data.byScoreNovo)} · lead sem score novo aparece como (sem score novo)`}
+          wide
+        >
+          <TabelaQuebra data={data.byScoreNovo} coluna="Score novo" />
+        </Card>
+
         <Card title="Por país" sub={legenda(data.byGeo.pais)}>
           <TabelaQuebra data={data.byGeo.pais} coluna="País" />
         </Card>
