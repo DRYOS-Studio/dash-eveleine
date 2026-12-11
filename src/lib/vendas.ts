@@ -5,6 +5,8 @@ import {
   CACHE_S,
   getLeadsPorEmail,
   normEmail,
+  porScoreDesc,
+  rotuloScoreNovo,
   spMidnight,
   spToday,
   type Period,
@@ -94,6 +96,8 @@ export type Vendas = {
   byUtm: LinhaVenda[];
   byFunil: LinhaVenda[];
   byScore: LinhaVenda[];
+  /** `score_novo` do lead; ordenado pelo score, não pelo faturamento. */
+  byScoreNovo: LinhaVenda[];
   /** Só vendas; reuniões/no-show do anfitrião chegam por `getPresencaClosers` (streamado pela página). */
   byCloser: LinhaVenda[];
   /** Janela de reuniões a cruzar com os closers (ISO-UTC, `ate` exclusivo); null se não há venda. */
@@ -182,6 +186,7 @@ export async function calcularVendas(p: Period): Promise<Vendas> {
   const mUtm = new Map<string, LinhaVenda>();
   const mFunil = new Map<string, LinhaVenda>();
   const mScore = new Map<string, LinhaVenda>();
+  const mScoreNovo = new Map<string, LinhaVenda>();
   const mCloser = new Map<string, LinhaVenda>();
   const mAgendador = new Map<string, LinhaVenda>();
   const mForma = new Map<string, LinhaVenda>();
@@ -227,6 +232,7 @@ export async function calcularVendas(p: Period): Promise<Vendas> {
       fat,
       cx,
     );
+    somar(mScoreNovo, lead ? rotuloScoreNovo(lead.scoreNovo) : SEM_LEAD, fat, cx);
     somar(mCloser, canonCloser(txt(r.closer, "(sem closer)")), fat, cx);
     somar(mAgendador, canonAgendador(txt(r.agendado_por, "(sem agendador)")), fat, cx);
     somar(mForma, txt(r.forma_pagamento, "(sem forma)"), fat, cx);
@@ -269,6 +275,7 @@ export async function calcularVendas(p: Period): Promise<Vendas> {
     byUtm: ordenar(mUtm),
     byFunil: ordenar(mFunil),
     byScore: ordenar(mScore),
+    byScoreNovo: porScoreDesc(ordenar(mScoreNovo)),
     byCloser: ordenar(mCloser),
     janelaPresenca,
     byAgendadoPor: ordenar(mAgendador),
@@ -280,7 +287,7 @@ export async function calcularVendas(p: Period): Promise<Vendas> {
 
 /** Leitura com cache de CACHE_S; a chave é a janela de datas do filtro. */
 export const getVendas = (p: Period): Promise<Vendas> =>
-  unstable_cache(() => calcularVendas(p), ["vendas", p.fromDate ?? "", p.toDate ?? ""], {
+  unstable_cache(() => calcularVendas(p), ["vendas-v2", p.fromDate ?? "", p.toDate ?? ""], {
     revalidate: CACHE_S,
   })();
 

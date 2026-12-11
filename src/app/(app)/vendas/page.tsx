@@ -464,6 +464,13 @@ async function Conteudo({ sp }: { sp: { range?: string; from?: string; to?: stri
             <Card title="Por quem agendou" sub="Tráfego, SDR, social seller ou formulário.">
               <TabelaQuebra linhas={v.byAgendadoPor} coluna="Agendado por" />
             </Card>
+            <Card
+              title="Por score novo do lead"
+              sub="Score novo da resposta mais recente do mesmo e-mail · lead sem esse valor aparece como (sem score novo)."
+              wide
+            >
+              <TabelaQuebra linhas={v.byScoreNovo} coluna="Score novo" />
+            </Card>
           </div>
 
           <Suspense fallback={<EsqueletoCloser v={v} />}>

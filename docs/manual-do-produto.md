@@ -132,6 +132,7 @@ aconteceram*, não o total de marcadas.
 | No-show | Dessas, aquelas marcadas como falta (ver *De onde vem a falta*) |
 | Taxa de no-show | No-show ÷ Já aconteceram |
 | No-show · Score 10 / Score 3 | Mesma conta, só das reuniões de leads com Score 10 (ou 3). Taxa = faltas ÷ já aconteceram **do mesmo score** |
+| No-show por score novo (tabela) | Mesma conta, por `score_novo` do lead. Fica ao lado dos tiles acima, que usam o score antigo |
 
 Uma reunião **cancelada nunca entra** nesta faixa. Cancelar antes não é faltar, e misturar
 as duas coisas inflaria a taxa de falta com gente que avisou.
@@ -220,11 +221,15 @@ uma leitura do **mesmo** conjunto — elas não se somam entre si.
 - **Captação:** por funil (cada formulário é um funil separado), por score novo, por país, por
   região e pelos cinco UTMs — origem, conteúdo, mídia, campanha e termo. O **score novo** é a
   coluna `score_novo` do formulário, gravada ao lado do score antigo; lead sem esse valor
-  aparece como "(sem score novo)". Esse card é ordenado pelo score (maior primeiro), não pelo
-  volume. Agenda e Vendas continuam no score antigo.
-- **Agenda:** por tipo de agenda, por anfitrião, pelo formulário de origem e por `utm_source`.
-- **Vendas:** por origem (UTM), funil, score do lead, quem agendou, closer, forma de
-  pagamento, produto e situação do contrato — ordenadas por faturamento e **sem corte em 10**,
+  aparece como "(sem score novo)". Os cards de score novo, nas três telas, são ordenados pelo
+  score (maior primeiro), não pelo volume, e sem o corte em 10. Na Agenda e na Vendas eles
+  convivem com o score antigo, em cards separados: as escalas são diferentes (há lead Score 10 no antigo e Score 1 no novo), então os
+  números de um não se comparam com os do outro.
+- **Agenda:** por tipo de agenda, por anfitrião, pelo formulário de origem, por score novo e por
+  `utm_source`; no-show por agenda, por anfitrião e por score novo.
+- **Vendas:** por origem (UTM), funil, score do lead, score novo do lead, quem agendou, closer, forma de
+  pagamento, produto e situação do contrato — ordenadas por faturamento (menos a de score novo,
+  ordenada pelo score) e **sem corte em 10**,
   porque são poucos grupos.
 
 Três convenções valem na Captação e na Agenda (a Vendas só usa o asterisco, no no-show do closer):
@@ -288,6 +293,7 @@ Cinco limites conhecidos, para ninguém tomar decisão em cima de coisa que a da
 | Agenda | No-show | Deal "No-show" da `lead_no_shows`, ligado à reunião por e-mail/telefone |
 | Agenda | Taxa de no-show | No-show ÷ Já aconteceram |
 | Agenda | No-show · Score 10 / 3 | No-show só de leads com esse score; taxa sobre as que já aconteceram do mesmo score |
+| Agenda | Por score novo / No-show por score novo | Mesmas contas, pelo `score_novo` do lead (escala nova, ao lado da antiga) |
 | Vendas | Vendas | Todas as linhas do board na janela, com ou sem valor de contrato |
 | Vendas | Faturamento | Soma do valor do contrato das vendas com valor ≥ R$ 100 |
 | Vendas | Caixa recebido | Soma do que já entrou nessas mesmas vendas |

@@ -7,9 +7,9 @@ Versão reduzida do [Funis do Altis](https://github.com/rafaelemeth/funis-do-alt
 - **`/` — Captação:** funil de inscrição (quantos iniciaram, terminaram, agendaram call),
   com quebra por formulário, score novo, geografia e UTM. Fonte: Supabase.
 - **`/agenda` — Agenda:** o que acontece *depois* do agendamento — reuniões do dia,
-  qualificação por score (Score 10 e Score 3), no-show (também por score), cancelamentos, por agenda e por anfitrião. Fonte: API do Calendly,
+  qualificação por score (Score 10 e Score 3, e por score novo ao lado), no-show (também por score), cancelamentos, por agenda e por anfitrião. Fonte: API do Calendly,
   enriquecida pelo Supabase (inclusive a `lead_no_shows`, que marca as faltas).
-- **`/vendas` — Vendas:** receita e caixa, origem (UTM, funil, score do lead), time comercial
+- **`/vendas` — Vendas:** receita e caixa, origem (UTM, funil, score do lead e score novo), time comercial
   (closer × no-show do anfitrião), forma de pagamento e contrato. Fonte: tabela
   `vendas_versalhes` do Supabase.
 

@@ -417,6 +417,13 @@ async function BlocoPresenca({ period }: { period: AgendaPeriod }) {
           <Card title="No-show por anfitrião" sub="Mesmo denominador.">
             <TabelaPresenca linhas={p.byHost} coluna="Anfitrião" />
           </Card>
+          <Card
+            title="No-show por score novo"
+            sub="Mesmo denominador, pelo score novo do lead · ao lado dos tiles de Score 10 e 3."
+            wide
+          >
+            <TabelaPresenca linhas={p.byScoreNovo} coluna="Score novo" />
+          </Card>
         </div>
       )}
 
@@ -673,6 +680,14 @@ async function Conteudo({ sp }: { sp: { range?: string; from?: string; to?: stri
               wide
             >
               <TabelaQuebra data={a.byForm} coluna="Formulário" />
+            </Card>
+
+            <Card
+              title="Por score novo"
+              sub={`${legenda(a.byScoreNovo, "valor", "valores")} · score novo do lead; ao lado do score antigo (tiles acima)`}
+              wide
+            >
+              <TabelaQuebra data={a.byScoreNovo} coluna="Score novo" />
             </Card>
 
             <Card title="Por utm_source" sub={legenda(a.byUtm, "origem", "origens")} wide>
