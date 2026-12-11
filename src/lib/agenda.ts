@@ -8,6 +8,9 @@ import {
   getOrigensComCarimbo,
   type LeadOrigem,
   type NoShowDeal,
+  porScoreDesc,
+  quebraPorScore,
+  rotuloScoreNovo,
   spDate,
   spMidnight,
   spToday,
@@ -197,6 +200,8 @@ export type Agenda = {
   byAgenda: QuebraAgenda;
   byHost: QuebraAgenda;
   byForm: QuebraAgenda;
+  /** `score_novo` do lead; ordenado pelo score, não pelo volume. */
+  byScoreNovo: QuebraAgenda;
   byUtm: QuebraAgenda;
   /** Reuniões sem linha correspondente no banco de leads. */
   semLead: number;
@@ -272,6 +277,7 @@ export async function getAgenda(period: AgendaPeriod): Promise<Agenda> {
   const mapAgenda = new Map<string, LinhaAgenda>();
   const mapHost = new Map<string, LinhaAgenda>();
   const mapForm = new Map<string, LinhaAgenda>();
+  const mapScoreNovo = new Map<string, LinhaAgenda>();
   const mapUtm = new Map<string, LinhaAgenda>();
   const mapDia = new Map<string, DiaAgenda>();
 
@@ -304,6 +310,7 @@ export async function getAgenda(period: AgendaPeriod): Promise<Agenda> {
     bump(mapAgenda, agendaDe(e), cancelada);
     bump(mapHost, hostCanon(hostDe(e)), cancelada);
     bump(mapForm, origem?.form ?? SEM_LEAD, cancelada);
+    bump(mapScoreNovo, origem ? rotuloScoreNovo(origem.scoreNovo) : SEM_LEAD, cancelada);
     bump(mapUtm, origem?.utmSource ?? SEM_LEAD, cancelada);
 
     const dia = spDate(e.start_time);
@@ -326,6 +333,7 @@ export async function getAgenda(period: AgendaPeriod): Promise<Agenda> {
     byAgenda: cortar(mapAgenda),
     byHost: cortar(mapHost),
     byForm: cortar(mapForm),
+    byScoreNovo: quebraPorScore(mapScoreNovo),
     byUtm: cortar(mapUtm),
     semLead,
   };
@@ -361,6 +369,8 @@ export type Presenca = {
   byHost: LinhaPresenca[];
   /** Mesmo critério de `concluidas`/`faltas`, só das reuniões de lead com Score 10 ou 3. */
   porScore: { s10: ContagemScore; s3: ContagemScore };
+  /** No-show por `score_novo` do lead (ao lado do `porScore`, que usa o score antigo). */
+  byScoreNovo: LinhaPresenca[];
   reunioes: Reuniao[];
   /** Quantos eventos a API não respondeu — a taxa é sobre o que deu pra ler. */
   falhas: number;
@@ -459,6 +469,7 @@ async function calcularPresenca(period: AgendaPeriod): Promise<Presenca> {
   const hostCanon = canonizar(eventos.map(hostDe));
   const mapAgenda = new Map<string, LinhaPresenca>();
   const mapHost = new Map<string, LinhaPresenca>();
+  const mapScoreNovo = new Map<string, LinhaPresenca>();
   const reunioes: Reuniao[] = [];
 
   let compareceram = 0;
@@ -497,6 +508,8 @@ async function calcularPresenca(period: AgendaPeriod): Promise<Presenca> {
     const host = hostCanon(hostDe(e));
     somaPresenca(mapAgenda, agenda, concluida, falta);
     somaPresenca(mapHost, host, concluida, falta);
+    const lead = porUuid.get(uuid);
+    somaPresenca(mapScoreNovo, lead ? rotuloScoreNovo(lead.scoreNovo) : SEM_LEAD, concluida, falta);
 
     reunioes.push({
       uuid,
@@ -524,6 +537,7 @@ async function calcularPresenca(period: AgendaPeriod): Promise<Presenca> {
     byAgenda: ordenar(mapAgenda),
     byHost: ordenar(mapHost),
     porScore,
+    byScoreNovo: porScoreDesc(ordenar(mapScoreNovo)),
     reunioes: reunioes.sort((a, b) => a.inicio.localeCompare(b.inicio)),
     falhas,
     rastreado: faltaram > 0,
