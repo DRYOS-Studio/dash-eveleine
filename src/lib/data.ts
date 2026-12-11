@@ -270,12 +270,21 @@ const funnelOf = (rows: Row[]): Funnel => {
   };
 };
 
+// Score novo nas três telas: mesmo rótulo e mesma ordem (escala ordinal, maior primeiro;
+// rótulos sem número — "(sem score novo)", "(outros …)", fora do funil — vão para o fim).
 const SEM_SCORE_NOVO = "(sem score novo)";
+// `== null` também cobre `undefined` (defensivo: nunca exibir "Score undefined")
+export const rotuloScoreNovo = (v: number | null | undefined) =>
+  v == null ? SEM_SCORE_NOVO : `Score ${v}`;
 const valorScore = (label: string) =>
   label.startsWith("Score ") ? Number(label.slice(6)) : Number.NEGATIVE_INFINITY;
-const ordenarPorScore = (b: Breakdown): Breakdown => ({
-  ...b,
-  rows: [...b.rows].sort((x, y) => valorScore(y.label) - valorScore(x.label)),
+export const porScoreDesc = <T extends { label: string }>(rows: T[]): T[] =>
+  [...rows].sort((x, y) => valorScore(y.label) - valorScore(x.label));
+/** Quebra de score sem corte em top 10: escala ordinal curta, e cortar por volume esconderia um score. */
+export const quebraPorScore = <T extends { label: string }>(m: Map<string, T>) => ({
+  rows: porScoreDesc([...m.values()]),
+  distinct: m.size,
+  capped: false,
 });
 
 /** Data-calendário SP de um instante ISO-UTC, sem depender de Intl. */
@@ -334,7 +343,7 @@ export async function lerLeads(period: Period): Promise<LeadsSummary> {
     );
     bump(
       scoreNovoMap,
-      typeof r.score_novo === "number" ? `Score ${r.score_novo}` : SEM_SCORE_NOVO,
+      rotuloScoreNovo(typeof r.score_novo === "number" ? r.score_novo : null),
       agendou,
     );
     for (const dim of UTM_DIMS) {
@@ -385,7 +394,7 @@ export async function lerLeads(period: Period): Promise<LeadsSummary> {
     daily: [...dayMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
     byForm: cut(byFormMap),
     // escala ordinal: ordena pelo score (desc), não pelo volume; NULL por último
-    byScoreNovo: ordenarPorScore(cut(scoreNovoMap)),
+    byScoreNovo: quebraPorScore(scoreNovoMap),
     byUtm: {
       source: cut(utmMaps.source),
       content: cut(utmMaps.content),
@@ -417,6 +426,8 @@ export type LeadOrigem = {
   utmSource: string;
   pais: string;
   score: number | null;
+  /** `score_novo` do formulário (Agenda mostra ao lado do `score`). */
+  scoreNovo: number | null;
   /** Nome da resposta do formulário; "" se ausente. Evita buscar o convidado no Calendly. */
   nome: string;
   /** trim + minúsculas; "" se o lead não informou. Chave de cruzamento com `lead_no_shows`. */
@@ -432,6 +443,7 @@ type OrigemRow = {
   utm_source: string | null;
   pais: string | null;
   score: number | null;
+  score_novo: number | null;
   nome: string | null;
   email: string | null;
   whatsapp: string | null;
@@ -444,6 +456,7 @@ const ORIGEM_COLS = [
   "utm_source",
   GEO_COLS[0],
   "score",
+  "score_novo",
   "nome",
   "email",
   "whatsapp",
@@ -487,6 +500,7 @@ export async function lerLeadsByCalendlyEvent(): Promise<Map<string, LeadOrigem>
         utmSource: (r.utm_source || "").trim() || "(não informado)",
         pais: (r.pais || "").trim() || "(não informado)",
         score: typeof r.score === "number" ? r.score : null,
+        scoreNovo: typeof r.score_novo === "number" ? r.score_novo : null,
         nome: (r.nome || "").trim(),
         email: normEmail(r.email),
         fone: normFone(r.whatsapp),
@@ -504,7 +518,7 @@ export async function lerLeadsByCalendlyEvent(): Promise<Map<string, LeadOrigem>
 // resposta servida do cache (mesmo velha) carrega o carimbo verdadeiro.
 const origensEntradas = unstable_cache(
   async () => ({ geradoEm: new Date().toISOString(), entradas: [...(await lerLeadsByCalendlyEvent())] }),
-  ["origens-por-evento"],
+  ["origens-por-evento-v2"], // v2: payload ganhou scoreNovo
   { revalidate: CACHE_S },
 );
 export async function getOrigensComCarimbo(): Promise<{
@@ -566,6 +580,7 @@ export type LeadDaVenda = {
   form: string;
   utmSource: string;
   score: number | null;
+  scoreNovo: number | null;
   /** submitted_at da resposta mais antiga do e-mail — início do ciclo de venda. */
   primeiroContato: string;
 };
@@ -588,7 +603,7 @@ export async function getLeadsPorEmail(emails: string[]): Promise<Map<string, Le
   for (let i = 0; i < unicos.length; i += LOTE_EMAIL) {
     const { data, error } = await supabaseAdmin
       .from(SOURCE)
-      .select(`email, ${COL.formId}, ${COL.formName}, utm_source, score, ${COL.submittedAt}`)
+      .select(`email, ${COL.formId}, ${COL.formName}, utm_source, score, score_novo, ${COL.submittedAt}`)
       .in("email", unicos.slice(i, i + LOTE_EMAIL))
       .order(COL.submittedAt, { ascending: false })
       .range(0, PAGE - 1);
@@ -600,6 +615,7 @@ export async function getLeadsPorEmail(emails: string[]): Promise<Map<string, Le
       form_name: string | null;
       utm_source: string | null;
       score: number | null;
+      score_novo: number | null;
       submitted_at: string;
     }[];
     // lote cheio = pode ter cortado respostas; falhar alto em vez de errar calado
@@ -614,6 +630,7 @@ export async function getLeadsPorEmail(emails: string[]): Promise<Map<string, Le
           form: rotuloForm(r.form_id, r.form_name),
           utmSource: (r.utm_source || "").trim() || "(não informado)",
           score: typeof r.score === "number" ? r.score : null,
+          scoreNovo: typeof r.score_novo === "number" ? r.score_novo : null,
           primeiroContato: r.submitted_at,
         });
       } else if (r.submitted_at < atual.primeiroContato) {
