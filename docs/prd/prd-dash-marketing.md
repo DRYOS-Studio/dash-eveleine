@@ -183,25 +183,28 @@ mensagem com os indicadores do dia, enviada pela Zernio. O formato fica para dep
 | O Meta devolve, via Zernio, as ações de seguir, visita ao perfil e ThruPlay | fase 0: listar as chaves de `actions` |
 | Google e TikTok têm campanha rodando | perguntar; hoje 0 leads com essas UTMs |
 | O Instagram orgânico pode ser conectado na Zernio, e o histórico de seguidores começa só na conexão | fase 0 |
-| Há um número de WhatsApp Business para conectar à Zernio como remetente | perguntar |
+| O número do Rafael pode ser conectado à Zernio como remetente e enviar para ele mesmo | fase 0: conectar e mandar uma mensagem de teste |
 | O template do relatório é aprovado como "utilidade" (não "marketing") | submeter o template e ver a categoria que a Meta dá |
 | Todas as contas de anúncio estão em BRL e no fuso de SP | fase 0 |
 
 ## 8. Perguntas abertas (bloqueiam o `/dryos-arch`)
 
 1. ~~Faturamento < R$ 100~~: resolvido. São milhares, e a dash corrige desde o PR #16 (faturamento e caixa).
-2. **Quais perfis do Instagram** (@)? Os leads orgânicos chegam com duas fontes, `Instagram`
-   (484 em 90 dias) e `InstagramVersalhes` (243), o que sugere dois perfis.
+2. **Quais perfis do Instagram** (@)? O Rafael conecta os perfis na Zernio (2026-12-28); a fase 0
+   lista quais vieram. Os leads orgânicos chegam com duas fontes, `Instagram` (484 em 90 dias)
+   e `InstagramVersalhes` (243), o que sugere dois perfis.
 3. ~~"Melhor conteúdo"~~: decidido, é a taxa de engajamento.
 4. **Quem mais usa a dash?** Isso define se há permissão por pessoa ou se continua a senha
    única.
 5. ~~Metas~~: decidido, a marca é relativa à média dos outros anúncios.
 6. **Google/TikTok:** rodam hoje? Se rodam sem UTM, a etapa de lead deles fica sem custo.
-7. **API key de leitura da Zernio:** ainda não foi entregue. Sem ela, a página Marketing e
+7. **API key de leitura da Zernio:** o Rafael vai enviar (2026-12-28); ainda não chegou. Sem ela, a página Marketing e
    todo indicador de custo esperam.
 8. **Tolerância** aceita entre a dash e o gerenciador de anúncios (ex.: ±2%).
 9. **Relatório diário:** por enquanto só o Rafael recebe (decisão de 2026-12-28). Falta
    definir o horário e se o relatório cobre o dia anterior fechado ou o dia em curso. Observação: a API oficial do WhatsApp não envia para
    grupos comuns, só para números. Isso é leitura minha, ainda a confirmar na Zernio.
-10. **Número remetente:** qual número de WhatsApp Business vai enviar? Ele precisa ser
-    conectado à Zernio.
+10. **Número remetente:** o número do Rafael (decisão de 2026-12-28), conectado à Zernio.
+    Ponto a confirmar na Zernio (leitura minha, não verificada): o Rafael também é o único
+    destinatário, e não sei se a API envia do número para ele mesmo. Se não enviar, o
+    destinatário passa a ser outro número, ou o remetente passa a ser um número da empresa.
