@@ -221,7 +221,7 @@ uma leitura do **mesmo** conjunto — elas não se somam entre si.
 - **Captação:** por funil (cada formulário é um funil separado), por score novo, por país, por
   região e pelos cinco UTMs — origem, conteúdo, mídia, campanha e termo. O **score novo** é a
   coluna `score_novo` do formulário, gravada ao lado do score antigo; lead sem esse valor
-  aparece como "(sem score novo)". Os cards de score novo, nas três telas, são ordenados pelo
+  aparece como "Score antigo". Os cards de score novo, nas três telas, são ordenados pelo
   score (maior primeiro), não pelo volume, e sem o corte em 10. Na Agenda e na Vendas eles
   convivem com o score antigo, em cards separados: as escalas são diferentes (há lead Score 10 no antigo e Score 1 no novo), então os
   números de um não se comparam com os do outro.
