@@ -24,7 +24,7 @@
 
 - **`vendas_versalhes.faturamento` abaixo de R$ 100 está em milhares** (confirmado pelo
   Rafael em 2026-12-28): `15` = R$ 15.000. Em 2026-12-28 eram 114 de 360 vendas, com os
-  valores 5, 7, 10, 15 e 20 (a mediana dos produtos é Black ≈ 15 mil, Versalhes 5–7 mil e
+  valores, sobretudo 7, 15 e 5, e alguns avulsos como 2, 4,4, 13,8 e 19 (a mediana dos produtos é Black ≈ 15 mil, Versalhes 5–7 mil e
   Anual 20 mil). Hoje `VALOR_MIN = 100` (`src/lib/vendas.ts:39`) tira essas vendas da
   receita, do ticket e dos rankings. O docblock de lá ainda atribui o corte a placeholders
   de R$ 2, causa que já não vale. O `caixa` mistura valor em reais (parcela de 352,77) com
