@@ -4,7 +4,6 @@ import { TTL_LISTAGEM_S } from "@/lib/agenda";
 import {
   getPresencaClosers,
   getVendas,
-  VALOR_MIN,
   type DiaVenda,
   type LinhaCloser,
   type LinhaVenda,
@@ -415,13 +414,23 @@ async function Conteudo({ sp }: { sp: { range?: string; from?: string; to?: stri
             </Tile>
           </div>
 
+          {v.corrigidasMilhar > 0 && (
+            <p className="rounded-lg border p-3 text-[13px] text-[var(--color-muted)]">
+              <strong className="font-semibold text-[var(--color-text)]">
+                {nf(v.corrigidasMilhar)} {v.corrigidasMilhar === 1 ? "venda" : "vendas"} com valor
+                digitado em milhares
+              </strong>{" "}
+              no board (ex.: 15 em vez de 15.000). A dash multiplica por 1.000 todo faturamento ou
+              caixa abaixo de 100.
+            </p>
+          )}
+
           {v.semValor > 0 && (
             <p className="rounded-lg border p-3 text-[13px] text-[var(--color-muted)]">
               <strong className="font-semibold text-[var(--color-text)]">
                 {nf(v.semValor)} {v.semValor === 1 ? "venda" : "vendas"} sem valor de contrato
-                válido
               </strong>{" "}
-              (abaixo de {brl(VALOR_MIN)}). Entram na contagem de vendas, mas ficam fora de
+              (campo vazio ou zero no board). Entram na contagem de vendas, mas ficam fora de
               faturamento, ticket e rankings. Caixa já recebido nelas: {brl(v.caixaSemValor)}.
             </p>
           )}

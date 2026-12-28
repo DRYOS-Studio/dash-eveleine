@@ -175,7 +175,7 @@ agregados — nenhum nome de comprador, documento ou endereço sai do banco para
 | Indicador | O que conta |
 | --- | --- |
 | Vendas | Todas as linhas da janela, com ou sem valor de contrato |
-| Faturamento | Soma do valor do contrato das vendas com valor ≥ R$ 100 |
+| Faturamento | Soma do valor do contrato das vendas com valor preenchido (valor entre 0 e 100 é lido como milhares: 15 = R$ 15.000) |
 | Caixa recebido | Soma do que já entrou nessas mesmas vendas, e a fatia que isso é do faturamento |
 | A receber | Faturamento − caixa, venda a venda; uma venda com caixa acima do contrato não gera "a receber" negativo |
 | Ticket médio | Faturamento ÷ vendas com valor. Ao lado, a **mediana** (a venda do meio) |
@@ -187,9 +187,16 @@ agregados — nenhum nome de comprador, documento ou endereço sai do banco para
 caixa = quanto já entrou. Se o board usar os campos de outro jeito, "a receber" e "% recebido"
 deixam de valer.
 
-**Vendas sem valor de contrato válido.** Linha com valor abaixo de R$ 100 (em 2026-11-01:
-7 vendas que somavam R$ 69 de contrato e já tinham R$ 2.136 de caixa) conta como venda, mas fica fora de
-faturamento, ticket e rankings, e a tela avisa quantas são. Ficar de fora não significa
+**Valor digitado em milhares.** No board, parte das vendas tem o valor do contrato escrito em
+milhares (`15` em vez de `15.000`): em 2026-12-28 eram 114 de 360 no faturamento, e 116 contando
+as que só têm o caixa em milhares. A dash lê todo faturamento ou
+caixa entre 0 e 100 como milhares e multiplica por 1.000, e a tela avisa quantas vendas foram
+corrigidas. Parcela em reais fica acima de 100 (ex.: 352,77) e não muda. Produto que custa de
+verdade menos de R$ 100 seria lido errado; em 2026-12-28 não havia nenhum (o mais barato era
+R$ 397).
+
+**Vendas sem valor de contrato.** Linha com o valor vazio ou zero conta como venda, mas fica fora
+de faturamento, ticket e rankings, e a tela avisa quantas são. Ficar de fora não significa
 "venda inválida": o mais provável é que o valor ainda não foi preenchido.
 
 **Origem.** A venda é ligada ao lead **pelo e-mail**; o formulário, a UTM e o score vêm da
@@ -269,8 +276,9 @@ Cinco limites conhecidos, para ninguém tomar decisão em cima de coisa que a da
    com poucas vendas depois continua invisível, a não ser que alguém compare as telas à mão.
 5. **A base de Vendas é curta e depende de preenchimento humano.** A tabela só tem vendas de
    27/10/2026 em diante (2026-11-03: 33 linhas em 5 dias), então qualquer ranking é ordem de
-   grandeza, não tendência. E o valor do contrato é preenchido no board por quem vende: 9 das
-   33 vendas estavam sem valor válido.
+   grandeza, não tendência. E o valor do contrato é preenchido no board por quem vende, sem
+   padrão: em 2026-12-28, 114 de 360 vendas tinham o valor escrito em milhares (a dash corrige)
+   e 5 estavam sem valor.
 
 ---
 
@@ -295,7 +303,7 @@ Cinco limites conhecidos, para ninguém tomar decisão em cima de coisa que a da
 | Agenda | No-show · Score 10 / 3 | No-show só de leads com esse score; taxa sobre as que já aconteceram do mesmo score |
 | Agenda | Por score novo / No-show por score novo | Mesmas contas, pelo `score_novo` do lead (escala nova, ao lado da antiga) |
 | Vendas | Vendas | Todas as linhas do board na janela, com ou sem valor de contrato |
-| Vendas | Faturamento | Soma do valor do contrato das vendas com valor ≥ R$ 100 |
+| Vendas | Faturamento | Soma do valor do contrato das vendas com valor preenchido (valor entre 0 e 100 é lido como milhares: 15 = R$ 15.000) |
 | Vendas | Caixa recebido | Soma do que já entrou nessas mesmas vendas |
 | Vendas | A receber | Faturamento − caixa, venda a venda, sem deixar negativo |
 | Vendas | Ticket médio / mediana | Faturamento ÷ vendas com valor; a mediana é a venda do meio |
