@@ -13,6 +13,7 @@ import {
 } from "./data";
 import { getPresencaPorHost, type PresencaHost } from "./agenda";
 import { canonizar, chaveNome } from "./nomes";
+import { emReais } from "./milhar";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Página de Vendas. Fonte: `vendas_versalhes` (espelho do board de vendas, com
@@ -31,9 +32,8 @@ const TABELA = "vendas_versalhes";
 const PAGE = 1000;
 
 /**
- * Abaixo disto a venda não tem valor de contrato utilizável (medido em
- * 2026-11-03: placeholders de R$ 2,00 com caixa já recebido — o valor do contrato
- * ainda não foi preenchido no board). Conta como venda, mas fica fora de receita,
+ * Abaixo disto, depois de `emReais` (milhar.ts), a venda não tem valor de contrato utilizável
+ * (na prática: campo vazio ou zero no board). Conta como venda, mas fica fora de receita,
  * ticket e rankings. Decisão do Rafael.
  */
 export const VALOR_MIN = 100;
@@ -82,6 +82,8 @@ export type Vendas = {
   validas: number; // com faturamento >= VALOR_MIN
   semValor: number;
   caixaSemValor: number;
+  /** Vendas (com ou sem valor) com faturamento ou caixa em milhares, multiplicado por 1000 (milhar.ts). */
+  corrigidasMilhar: number;
   faturamento: number;
   caixa: number;
   aReceber: number; // Σ max(faturamento − caixa, 0)
@@ -167,7 +169,7 @@ async function totalNaTabela(): Promise<number> {
 export async function calcularVendas(p: Period): Promise<Vendas> {
   const [rows, naTabela] = await Promise.all([lerVendas(p), totalNaTabela()]);
 
-  const validasRows = rows.filter((r) => num(r.faturamento) >= VALOR_MIN);
+  const validasRows = rows.filter((r) => emReais(r.faturamento) >= VALOR_MIN);
   const leads = await getLeadsPorEmail(validasRows.map((r) => normEmail(r.email)));
 
   // Janela das reuniões a cruzar: do dia da PRIMEIRA venda da janela até agora. A tabela só
@@ -200,12 +202,14 @@ export async function calcularVendas(p: Period): Promise<Vendas> {
   let internacional = 0;
   let comLead = 0;
   let caixaSemValor = 0;
+  let corrigidasMilhar = 0;
   const valores: number[] = [];
   const ciclos: number[] = [];
 
   for (const r of rows) {
-    const fat = num(r.faturamento);
-    const cx = num(r.caixa);
+    const fat = emReais(r.faturamento);
+    const cx = emReais(r.caixa);
+    if (fat !== num(r.faturamento) || cx !== num(r.caixa)) corrigidasMilhar++;
     if (fat < VALOR_MIN) {
       caixaSemValor += cx;
       continue;
@@ -262,6 +266,7 @@ export async function calcularVendas(p: Period): Promise<Vendas> {
     validas: validasRows.length,
     semValor: rows.length - validasRows.length,
     caixaSemValor,
+    corrigidasMilhar,
     faturamento,
     caixa,
     aReceber,
@@ -287,7 +292,7 @@ export async function calcularVendas(p: Period): Promise<Vendas> {
 
 /** Leitura com cache de CACHE_S; a chave é a janela de datas do filtro. */
 export const getVendas = (p: Period): Promise<Vendas> =>
-  unstable_cache(() => calcularVendas(p), ["vendas-v2", p.fromDate ?? "", p.toDate ?? ""], {
+  unstable_cache(() => calcularVendas(p), ["vendas-v3", p.fromDate ?? "", p.toDate ?? ""], {
     revalidate: CACHE_S,
   })();
 
