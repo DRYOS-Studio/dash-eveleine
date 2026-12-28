@@ -127,8 +127,10 @@ Contas e leitura dos campos: [manual do produto](docs/manual-do-produto.md#venda
   aviso em vez de zeros.
 - **Venda → lead é só por e-mail** (`getLeadsPorEmail`, em lotes de 100). O telefone exigiria
   varrer a view inteira (22 mil linhas) e só acrescentaria 2 de 33 vendas.
-- **`VALOR_MIN = 100`:** venda com faturamento abaixo disso conta no total, mas fica fora de
-  receita, ticket e rankings (valor do contrato ainda não preenchido no board).
+- **Valor em milhares:** `emReais` (`src/lib/milhar.ts`) multiplica por 1000 faturamento e
+  caixa entre 0 e 100 (`15` = R$ 15.000, confirmado pelo Rafael em 2026-12-28).
+- **`VALOR_MIN = 100`:** venda com faturamento (já corrigido) abaixo disso, na prática vazio
+  ou zero, conta no total, mas fica fora de receita, ticket e rankings.
 - **Closer × no-show:** `getPresencaPorHost` (`agenda.ts`) conta reuniões concluídas e faltas
   por anfitrião só com a listagem de eventos — sem o fan-out de invitees. A janela de reuniões
   começa no dia da **primeira venda** da janela (não no início do filtro): listar eventos custa
