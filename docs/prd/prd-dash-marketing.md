@@ -189,10 +189,7 @@ mensagem com os indicadores do dia, enviada pela Zernio. O formato fica para dep
 
 ## 8. Perguntas abertas (bloqueiam o `/dryos-arch`)
 
-1. **Faturamento < R$ 100 (114 vendas):** o Rafael confirmou em 2026-12-28 que são valores
-   em milhares. Falta decidir onde corrigir: multiplicar por 1.000 na dash ou corrigir no
-   Monday. O `caixa` não pode levar a mesma regra às cegas, porque mistura parcela real
-   (352,77) com valor em milhares (4,50).
+1. ~~Faturamento < R$ 100~~: resolvido. São milhares, e a dash corrige desde o PR #16 (faturamento e caixa).
 2. **Quais perfis do Instagram** (@)? Os leads orgânicos chegam com duas fontes, `Instagram`
    (484 em 90 dias) e `InstagramVersalhes` (243), o que sugere dois perfis.
 3. ~~"Melhor conteúdo"~~: decidido, é a taxa de engajamento.
