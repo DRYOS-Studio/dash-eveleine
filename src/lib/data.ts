@@ -103,7 +103,7 @@ export type LeadsSummary = {
   anterior: Funnel | null;
   daily: Day[];
   byForm: Breakdown;
-  /** `score_novo` do formulário; NULL vira "(sem score novo)". */
+  /** `score_novo` do formulário; NULL vira "Score antigo". */
   byScoreNovo: Breakdown;
   byUtm: Record<UtmDim, Breakdown>;
   /** `regiao` qualifica o estado com o país — a audiência não é só do Brasil. */
@@ -271,13 +271,16 @@ const funnelOf = (rows: Row[]): Funnel => {
 };
 
 // Score novo nas três telas: mesmo rótulo e mesma ordem (escala ordinal, maior primeiro;
-// rótulos sem número — "(sem score novo)", "(outros …)", fora do funil — vão para o fim).
-const SEM_SCORE_NOVO = "(sem score novo)";
+// rótulos sem número — "Score antigo", "(outros …)", fora do funil — vão para o fim).
+const SEM_SCORE_NOVO = "Score antigo";
 // `== null` também cobre `undefined` (defensivo: nunca exibir "Score undefined")
 export const rotuloScoreNovo = (v: number | null | undefined) =>
   v == null ? SEM_SCORE_NOVO : `Score ${v}`;
-const valorScore = (label: string) =>
-  label.startsWith("Score ") ? Number(label.slice(6)) : Number.NEGATIVE_INFINITY;
+// Só "Score <número>" tem valor; "Score antigo" também começa com "Score " e vai para o fim.
+const valorScore = (label: string) => {
+  const m = /^Score (-?\d+(?:\.\d+)?)$/.exec(label);
+  return m ? Number(m[1]) : Number.NEGATIVE_INFINITY;
+};
 export const porScoreDesc = <T extends { label: string }>(rows: T[]): T[] =>
   [...rows].sort((x, y) => valorScore(y.label) - valorScore(x.label));
 /** Quebra de score sem corte em top 10: escala ordinal curta, e cortar por volume esconderia um score. */

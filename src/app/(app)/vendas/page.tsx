@@ -466,7 +466,7 @@ async function Conteudo({ sp }: { sp: { range?: string; from?: string; to?: stri
             </Card>
             <Card
               title="Por score novo do lead"
-              sub="Score novo da resposta mais recente do mesmo e-mail · lead sem esse valor aparece como (sem score novo)."
+              sub="Score novo da resposta mais recente do mesmo e-mail · lead sem esse valor aparece como Score antigo."
               wide
             >
               <TabelaQuebra linhas={v.byScoreNovo} coluna="Score novo" />
