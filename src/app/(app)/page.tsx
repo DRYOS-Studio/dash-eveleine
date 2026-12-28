@@ -508,7 +508,7 @@ async function Conteudo({ sp }: { sp: { range?: string; from?: string; to?: stri
 
         <Card
           title="Por score novo"
-          sub={`${legenda(data.byScoreNovo)} · lead sem score novo aparece como (sem score novo)`}
+          sub={`${legenda(data.byScoreNovo)} · lead sem score novo aparece como Score antigo`}
           wide
         >
           <TabelaQuebra data={data.byScoreNovo} coluna="Score novo" />
