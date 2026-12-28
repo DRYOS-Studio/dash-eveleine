@@ -56,8 +56,9 @@ a 5 e a 6 já existem e ganham o custo.
 menu, e a fonte do tráfego é a Zernio. Ela reúne as etapas 1, 2 e 7, mais:
 - **Perfis do Instagram da marca** (decisão do Rafael, 2026-12-28: só Instagram). Seguidores,
   crescimento, alcance e engajamento de cada perfil. Quais perfis exatamente: pergunta aberta.
-- **Conteúdos que mais performaram.** Ranking de posts e reels por alcance, engajamento e
-  seguidores ganhos, com a miniatura e o link do post.
+- **Conteúdos que mais performaram.** Ranking de posts e reels **ordenado pela taxa de
+  engajamento** (decisão do Rafael, 2026-12-28). Alcance, seguidores ganhos e leads aparecem
+  como colunas de apoio. Cada linha traz a miniatura e o link do post.
 - **Criativos × vendas.** Por anúncio: investimento, leads, agendamentos, vendas,
   faturamento, CPL, CAC e ROAS, ordenável. Amostra pequena vem sinalizada. Depende dos dados
   de venda da seção abaixo.
@@ -66,8 +67,10 @@ menu, e a fonte do tráfego é a Zernio. Ela reúne as etapas 1, 2 e 7, mais:
 decisão"):** cada bloco responde a uma decisão (escalar, pausar ou trocar um criativo; mudar
 verba de canal). Isso quer dizer:
 - o número principal fica em destaque, e o contexto (taxa, comparação) vem logo ao lado;
-- um anúncio que se destaca, para o bem ou para o mal, aparece marcado. O critério da marca
-  vem das metas (pergunta aberta 5), nunca de um valor fixo no código;
+- um anúncio que se destaca, para o bem ou para o mal, aparece marcado **em relação à média
+  dos outros anúncios da mesma janela** (decisão do Rafael, 2026-12-28). Isso dispensa meta
+  fixa. Os cortes da marca (ex.: acima de 1,5× a média = verde, abaixo de 0,5× = vermelho)
+  ficam para o design;
 - amostra pequena vem sinalizada, para ninguém decidir em cima de 3 vendas.
 
 **Qualidade do lead por anúncio.** Por anúncio:
@@ -186,21 +189,22 @@ mensagem com os indicadores do dia, enviada pela Zernio. O formato fica para dep
 
 ## 8. Perguntas abertas (bloqueiam o `/dryos-arch`)
 
-1. **Faturamento < R$ 100 (114 vendas):** é valor em milhares? Se for, multiplicar por 1.000
-   na dash ou corrigir no Monday? Decisão de dado, então é sua.
+1. **Faturamento < R$ 100 (114 vendas):** o Rafael confirmou em 2026-12-28 que são valores
+   em milhares. Falta decidir onde corrigir: multiplicar por 1.000 na dash ou corrigir no
+   Monday. O `caixa` não pode levar a mesma regra às cegas, porque mistura parcela real
+   (352,77) com valor em milhares (4,50).
 2. **Quais perfis do Instagram** (@)? Os leads orgânicos chegam com duas fontes, `Instagram`
    (484 em 90 dias) e `InstagramVersalhes` (243), o que sugere dois perfis.
-3. **"Melhor conteúdo"** é medido por qual critério principal: alcance, engajamento,
-   seguidores ganhos ou leads gerados?
+3. ~~"Melhor conteúdo"~~: decidido, é a taxa de engajamento.
 4. **Quem mais usa a dash?** Isso define se há permissão por pessoa ou se continua a senha
    única.
-5. **Metas:** existe meta de CPL, CAC ou ROAS para pintar o número de verde/vermelho?
+5. ~~Metas~~: decidido, a marca é relativa à média dos outros anúncios.
 6. **Google/TikTok:** rodam hoje? Se rodam sem UTM, a etapa de lead deles fica sem custo.
 7. **API key de leitura da Zernio:** ainda não foi entregue. Sem ela, a página Marketing e
    todo indicador de custo esperam.
 8. **Tolerância** aceita entre a dash e o gerenciador de anúncios (ex.: ±2%).
-9. **Relatório diário:** quem recebe (números, grupo?), em que horário, e se é o dia
-   anterior fechado ou o dia em curso. Observação: a API oficial do WhatsApp não envia para
+9. **Relatório diário:** por enquanto só o Rafael recebe (decisão de 2026-12-28). Falta
+   definir o horário e se o relatório cobre o dia anterior fechado ou o dia em curso. Observação: a API oficial do WhatsApp não envia para
    grupos comuns, só para números. Isso é leitura minha, ainda a confirmar na Zernio.
 10. **Número remetente:** qual número de WhatsApp Business vai enviar? Ele precisa ser
     conectado à Zernio.
