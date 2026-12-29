@@ -1,6 +1,6 @@
 # System design — integração com a Zernio
 
-Status: proposta (2026-12-28). Nenhum código escrito. Fatos da Zernio vieram da documentação, sem chamada autenticada. **A fase 0 rodou em 2026-12-29 com a key** (resultado na seção "Fase 0"): a API real é `https://api.zernio.com/v1` (OpenAPI `1.20261229`), e os caminhos `/v2/...` citados nas fases 2 e 3 deste doc não existem nela. Fases 2 e 3 precisam ter os endpoints refeitos antes do spec.
+Status: proposta (2026-12-28). A parte de anúncios foi implementada em `feat-marketing-anuncios` ([system-design-marketing-anuncios.md](system-design-marketing-anuncios.md)). Fatos da Zernio vieram da documentação, sem chamada autenticada. **A fase 0 rodou em 2026-12-29 com a key** (resultado na seção "Fase 0"): a API real é `https://api.zernio.com/v1` (OpenAPI `1.20261229`), e os caminhos `/v2/...` citados nas fases 2 e 3 deste doc não existem nela. Fases 2 e 3 precisam ter os endpoints refeitos antes do spec.
 
 ## Objetivo (escolha do Rafael, 2026-12-28)
 1. **Custo no dash** (só leitura): gasto de anúncio → custo por lead, por agendamento e por venda, CAC e ROAS, por campanha / conjunto / anúncio.
@@ -60,7 +60,7 @@ Medido em 2026-12-28, 90 dias (10.552 leads):
 **Parte A — sem Zernio (dá para fazer já):**
 - **Canal** (agrupamento das variantes): Meta pago (`Meta-Ads`) · Instagram orgânico (`organico`, `Instagram`, `instagramversalhes`, `ig`) · YouTube · Outros · Sem origem (sem UTM) · Teste (`teste_dryos`, fora dos totais ou à parte). Regra numa tabela única no código; valor novo não mapeado cai em "Outros" e aparece.
 - **Posicionamento**: `utm_term` do Meta renomeado e agrupado (Instagram Feed/Reels/Stories, Facebook Feed/Reels/Stories/Vídeo); `{{placement}}` vira "(macro não preenchida)".
-- **Funil por origem**: leads → agendaram → vendas (e faturamento) por canal, posicionamento e anúncio. Vendas ligadas pelo e-mail do lead (último toque, mesma regra da Vendas).
+- **Funil por origem**: leads → agendaram → vendas (e faturamento) por canal, posicionamento e anúncio. Vendas ligadas pelo e-mail ou telefone do lead (último toque até o dia da compra, mesma regra da Vendas; ADR 0002).
 
 - **Ranking de anúncios** (pedido do Rafael: "quais ads estão funcionando mais"): por anúncio, leads, agendamentos, % agendou, vendas, faturamento e % lead → venda; ordenável. Amostra pequena marcada com `*` (mesma regra das outras quebras). Retrato de 2026-12-28 (leads Meta de 90 dias; vendas desde 27/10 pelo último toque Meta do e-mail): `[AD10] [VERSALHES] [BNR] [LD]` 702 leads → 25 vendas, R$ 164 mil; `AD46_VIDEO_APD-BR_CAP` 1.765 leads → 9 vendas, R$ 49 mil.
 
@@ -128,7 +128,7 @@ Script local (fora do app) que lista e mede:
 - **Telas:**
   - Captação: tile "Investimento" e "Custo por lead"; colunas Custo e CPL no card de campanha (e conjunto/anúncio, quando existir card).
   - Agenda: nada. As janelas dela são por data da reunião e incluem futuro (`AGENDA_KEYS`, `src/lib/agenda.ts:87`); gasto não tem par ali. O custo por agendamento fica na Captação.
-  - Vendas: CAC e ROAS. **Trabalho novo:** hoje a venda só chega à *fonte* do lead (`getLeadsPorEmail` seleciona `utm_source`, `src/lib/data.ts:609`; `LeadDaVenda` não tem campanha, `data.ts:582-589`). Acrescentar `utm_campaign/medium/content` ao select e ao tipo. Regra de atribuição herdada: resposta **mais recente** do e-mail = último toque (`data.ts:599-600`).
+  - Vendas: CAC e ROAS. **Feito em `marketing-anuncios`:** ligação por e-mail ou telefone, último toque até o dia da compra (`src/lib/atribuicao.ts`, ADR 0002); o texto a seguir é o retrato anterior. **Trabalho novo:** hoje a venda só chega à *fonte* do lead (`getLeadsPorEmail` seleciona `utm_source`, `src/lib/data.ts:609`; `LeadDaVenda` não tem campanha, `data.ts:582-589`). Acrescentar `utm_campaign/medium/content` ao select e ao tipo. Regra de atribuição herdada: resposta **mais recente** do e-mail = último toque (`data.ts:599-600`).
   - Linha **"(gasto sem lead)"** sempre visível: gasto cujo nome não casou. Nunca descartar em silêncio.
 
 **Definições (o spec herda como critério de aceite):**

@@ -13,8 +13,8 @@ export default async function AppLayout({
 
   return (
     <div className="min-h-screen">
-      <header className="flex h-14 items-center justify-between border-b px-4 sm:px-6">
-        <span className="flex items-center gap-2.5 text-sm font-medium tracking-tight">
+      <header className="flex h-14 items-center justify-between gap-3 border-b px-4 sm:px-6">
+        <span className="flex shrink-0 items-center gap-2.5 text-sm font-medium tracking-tight">
           {/* fonte de 96px renderizada a 32 = 3x exato em retina; alt vazio
               porque o nome ao lado já identifica a marca */}
           <img
@@ -26,8 +26,9 @@ export default async function AppLayout({
           />
           <span className="text-[var(--color-muted)]">Versalhes</span>
         </span>
-        <nav className="flex gap-1 text-sm">
+        <nav className="flex min-w-0 gap-1 overflow-x-auto text-sm">
           {[
+            ["/marketing", "Marketing"],
             ["/", "Captação"],
             ["/agenda", "Agenda"],
             ["/vendas", "Vendas"],
@@ -35,7 +36,7 @@ export default async function AppLayout({
             <Link
               key={href}
               href={href}
-              className="rounded-md px-3 py-1.5 text-[var(--color-muted)] transition hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]"
+              className="shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[var(--color-muted)] transition hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]"
             >
               {nome}
             </Link>
@@ -44,7 +45,7 @@ export default async function AppLayout({
         <form action="/api/logout" method="POST">
           <button
             type="submit"
-            className="text-sm text-[var(--color-muted)] transition hover:text-[var(--color-text)]"
+            className="shrink-0 text-sm text-[var(--color-muted)] transition hover:text-[var(--color-text)]"
           >
             Sair
           </button>

@@ -99,7 +99,7 @@ Dois problemas atrapalham o cruzamento com os criativos:
 | Problema | Medido | Efeito |
 |---|---|---|
 | **Faturamento digitado em milhares** (15 em vez de 15.000) | 114 vendas com valor entre R$ 1 e R$ 99: 47 com 7, 32 com 15, 23 com 5 e 5 com 20. Esses valores batem com a mediana dos produtos (Black ≈ 15 mil, Versalhes 5–7 mil, Anual 20 mil) | **resolvido no PR #16:** a dash lê como milhares todo faturamento ou caixa entre 0 e 100 (`src/lib/milhar.ts`). Antes, essas vendas ficavam fora da receita (~R$ 1,09 mi) |
-| **Venda sem lead** | das 355 vendas com data, 243 casam com um lead pelo e-mail e 256 pelo e-mail ou pelo telefone. 149 (42%) têm algum anúncio Meta no histórico | hoje a dash casa só pelo e-mail (`src/lib/data.ts:609`). Usar também o telefone ganha 13 vendas. 99 vendas não têm lead nenhum: comprador que não passou pelo formulário, ou que usou outro e-mail ou telefone |
+| **Venda sem lead** | das 355 vendas com data, 243 casam com um lead pelo e-mail e 256 pelo e-mail ou pelo telefone. 149 (42%) têm algum anúncio Meta no histórico | em 2026-12-28 a dash casava só pelo e-mail (já mudou: e-mail ou telefone, ADR 0002). Usar também o telefone ganha 13 vendas. 99 vendas não têm lead nenhum: comprador que não passou pelo formulário, ou que usou outro e-mail ou telefone |
 
 **Relatório diário por WhatsApp** (decisão do Rafael, 2026-12-28). Todo dia sai uma
 mensagem com os indicadores do dia, enviada pela Zernio. O formato fica para depois.

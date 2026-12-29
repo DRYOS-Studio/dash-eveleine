@@ -1,6 +1,6 @@
 # System design — página Marketing, parte de anúncios (Meta via Zernio)
 
-Status: proposta (2026-12-29), revisada após fool-gate r1 e r2. Nenhum código escrito. Herda o PRD
+Status: implementado em `feat-marketing-anuncios` (2026-12-29); onde o spec (`.tlc`) e o código divergem deste doc, valem eles. Herda o PRD
 ([prd-dash-marketing.md](../prd/prd-dash-marketing.md)) e a fase 0 de
 [system-design-zernio.md](system-design-zernio.md); onde este doc diverge daquele, a divergência
 está escrita aqui com o porquê. Fora: Instagram orgânico (espera a conexão), relatório diário no
@@ -16,10 +16,10 @@ Uma decisão por bloco: **qual criativo escalar, pausar ou trocar**, e **quanto 
    somada entre campanhas e conjuntos, com investimento, impressões, cliques no link, CTR, leads,
    % qualificado, custo por qualificado, agendamentos, vendas, faturamento, CAC, ROAS. Ordenável.
    Anúncio com gasto e 0 leads **fica no ranking** (CPL `—`, marcado "gastou sem gerar lead"): é o
-   candidato a pausar. Cada linha abre o detalhe campanha → conjunto.
+   candidato a pausar. (O detalhe campanha → conjunto por linha ficou fora da 1ª versão.)
 3. **Campanhas** (todas, inclusive tráfego/engajamento/seguidores): investimento, impressões,
    alcance, frequência, CPM, cliques.
-4. **Conciliação**: linha "(lead fora do ranking)" (lead Meta-Ads cuja tupla não está no ranking: sem gasto na janela ou em campanha que não é de lead) e
+4. **Conciliação**: linha "(lead fora do ranking)" (lead Meta-Ads cuja tupla não é de campanha de lead conhecida pela chamada A nos 90 dias; tupla de lead sem gasto na janela fica no ranking, spec D2) e
    linha "(gasto fora de campanhas de lead)" = total do bloco 3 menos o do ranking. Atende RF6.
 
 ## Requisitos não-funcionais
@@ -29,7 +29,7 @@ Uma decisão por bloco: **qual criativo escalar, pausar ou trocar**, e **quanto 
 | Usuários / tráfego | ≤ 10 pessoas, < 1 req/min de página | **premissa** (senha única, `src/middleware.ts`) |
 | Latência | blocos sem custo: igual às telas atuais. Blocos de custo: rápidos dentro de um bloco de 3 h; a 1ª visita de cada bloco de 3 h espera a chamada A (8–12 s medidos), em streaming. **Diverge do PRD** ("até ~7 s frio"): decisão minha, reversível, porque a resposta da Zernio sozinha já leva 8–12 s | medido abaixo |
 | Frescor do gasto | até 3 h do nosso lado (renovação só com visita, e < 1 req/min) + ~1 h da Zernio, sempre com o carimbo "gasto de HH:MM" | ver "Frescor e falha" |
-| Consistência | busca com chave nova que falha, gasto parcial (202) ou `syncedAt` > 3 h → `—` com motivo, nunca `0`. Renovação que falha dentro do bloco → último valor bom do bloco, com carimbo, no máximo 3 h | regra do repo, RF7 |
+| Consistência | busca com chave nova que falha, gasto parcial (202) ou `syncedAt` > 5 h → `—` com motivo, nunca `0`. Renovação que falha dentro do bloco → último valor bom do bloco, com carimbo, no máximo 3 h | regra do repo, RF7 |
 | Disponibilidade | Zernio fora não afeta Captação, Agenda, Vendas, nem os blocos sem custo | RF7 |
 | Orçamento | sem infra nova. Plano Vercel **Hobby** (`vercel api /v2/teams/dryos-studio` → `billing.plan = hobby`): cron no máximo 1×/dia | medido |
 
@@ -64,10 +64,10 @@ Uma decisão por bloco: **qual criativo escalar, pausar ou trocar**, e **quanto 
     vem com máscara (`src/lib/data.ts:594-596`). Uma varredura de todo o histórico de leads
     (e-mail, telefone normalizado, `submitted_at`, UTMs), mantendo só as linhas que casam com as
     ~360 vendas. Custo frio ≈ o de "Tudo" (~7 s); entra no warm diário e em SWR de 60 s, como as
-    outras telas. `getLeadsPorEmail` ganha as colunas `utm_campaign/medium/content`
-    (hoje só `utm_source`, `src/lib/data.ts:609`). A varredura tem **cache próprio e único**
-    (não por janela; `getVendas` tem uma chave por janela, `src/lib/vendas.ts:295`), reduzida às
-    linhas que casam (< 2 MB).
+    outras telas. A varredura tem **cache próprio e único** (não por janela; `getVendas` tem uma
+    chave por janela, `src/lib/vendas.ts:295`). **Superado no design de implementação:** o cache
+    guarda só a venda já resolvida (id → form, UTMs, score), **sem e-mail nem telefone**, e
+    `getLeadsPorEmail` sai (fool-gate r2 B1).
 
 ## Arquitetura
 
@@ -76,7 +76,7 @@ Vercel Hobby (Next 15, server components)
  ├─ src/lib/zernio.ts     fetch (cache "no-store", timeout 25 s no total, paginação dentro dele)
  │                        A: /v1/ads/tree depth=ad + série diária, 90 dias → GastoDia[] reduzido
  │                        B: /v1/ads/tree depth=campaign, por janela → alcance/frequência
- ├─ src/lib/marketing.ts  A: unstable_cache [versão, bloco3h(agora)], revalidate 900 (SWR)
+ ├─ src/lib/marketing.ts  A: unstable_cache [versão, hoje, bloco3h(agora)], revalidate 900 (SWR)
  │                        B: unstable_cache [versão, janela, bloco3h(agora)], revalidate 900
  │                        join com leads por tupla e vendas por tupla → blocos
  ├─ app/(app)/marketing   <Suspense> separados: ranking/faixa (A) e campanhas/alcance (B);
@@ -99,7 +99,7 @@ fool-gate r2). O desenho usa os dois comportamentos:
   visita. Se a renovação falhar, segue o valor do último sucesso **do mesmo bloco** (no máximo
   3 h), sempre com o carimbo "gasto de HH:MM" (`geradoEm` gravado dentro do valor). Nunca passa de
   3 h, porque a chave do bloco seguinte é nova.
-- `syncedAt` da Zernio comparado com `agora` **na renderização**: mais de 3 h → `—` "gasto
+- `syncedAt` da Zernio comparado com `agora` **na renderização**: mais de 5 h (spec: bloco de 3 h + ~1 h de atraso normal da Zernio) → `—` "gasto
   desatualizado (última sincronização HH:MM)". Premissa a confirmar no spec: `syncedAt` para de
   andar quando a sincronização da conta falha; senão, vale a detecção por dados do design
   anterior (`system-design-zernio.md`, "Gasto velho").
@@ -117,7 +117,7 @@ fool-gate r2). O desenho usa os dois comportamentos:
 |---|---|---|
 | Endpoint | `GET /v1/ads/tree` | `GET /v1/ads` lista os 8.795 anúncios da conta em 18 páginas, com ou sem entrega (medido) |
 | Uma chamada A (série diária de 90 dias) para as janelas pré-definidas | sim, chave sem a janela | 1 × 8,3 s em vez de 5; recortes saem da soma local |
-| Janela "Tudo" e intervalo personalizado fora dos 90 dias | chamada A própria com chave `[versão, from, to, bloco3h]` (teste: não colide com a entrada de 90 dias); 202 → `—` "histórico de gasto ainda importando" | hoje a Zernio só tem 90 dias. "Tudo" com `depth=ad` ainda não foi medido (estimativa por proporção: ~20 MB a mais e perto do timeout); o spec mede depois da importação |
+| Janela "Tudo" e intervalo personalizado fora dos 90 dias | **Superado pelo spec (D1):** sem custo, `—` "gasto disponível só para os últimos 90 dias"; sem universo, o ranking agrupa os leads pelo nome do anúncio (D7). Desenho original: chamada A própria com chave `[versão, from, to, bloco3h]` (teste: não colide com a entrada de 90 dias); 202 → `—` "histórico de gasto ainda importando" | hoje a Zernio só tem 90 dias. "Tudo" com `depth=ad` ainda não foi medido (estimativa por proporção: ~20 MB a mais e perto do timeout); o spec mede depois da importação |
 | Chave do join | tupla exata (trim) de `utm_campaign`, `utm_medium`, `utm_content` | fase 0: exato e `chaveNome` casam igual; exato não funde nomes distintos |
 | Campanha de lead | `platformObjective = OUTCOME_LEADS` | 90 dias: 9.218 dos 9.247 leads Meta caem em tupla `OUTCOME_LEADS`, 0 em outro objetivo, 29 sem gasto (medido) |
 | Leads | os do dash (`utm_source = 'Meta-Ads'`), nunca a ação `lead` do Meta | é o número da Captação |
@@ -132,7 +132,7 @@ Base dos custos por resultado = **investimento em campanhas de lead** (linhas do
 |---|---|---|
 | Investimento total | soma do gasto Meta na janela | gasto indisponível, incompleto ou velho |
 | Investimento em campanhas de lead | idem, só `OUTCOME_LEADS` | idem |
-| CPL | invest. lead ÷ leads Meta-Ads | 0 leads; janela "hoje" |
+| CPL | invest. lead ÷ leads Meta-Ads | 0 leads; janela "hoje"; anúncio sem gasto na janela |
 | % qualificado | qualificados (`score_novo` 10 ou 3) ÷ leads Meta-Ads com `submitted_at` ≥ 10/12/2026 | janela que acaba antes de 10/12. Janela que começa antes: recorta em 10/12, escrito no subtítulo **da coluna**. Por que 10/12 e não 09/12 (`CLAUDE.md`): no dia 09/12, 86 dos 153 leads Meta não têm score; desde 10/12, 0 |
 | Custo por qualificado | invest. lead **desde 10/12** ÷ qualificados | mesmo recorte; "hoje" |
 | % agendou entre qualificados | qualificados com `status = 'scheduled'` ÷ qualificados | mesmo recorte |
@@ -142,9 +142,9 @@ Base dos custos por resultado = **investimento em campanhas de lead** (linhas do
 | Cliques no link, CTR, CPM | `inlineLinkClicks`; cliques ÷ impressões; gasto ÷ impressões × 1000 | — |
 
 - **Venda atribuída**: venda da janela (data da compra), `faturamento ≥ VALOR_MIN` depois de
-  `emReais`, ligada ao lead por e-mail **ou** telefone (RF5, só dígitos, 11 finais), ao último
+  `emReais`, ligada ao lead por e-mail **ou** telefone (RF5, só dígitos, sem o +55, 11 finais; telefone com ≥ 5 e-mails não liga, ADR 0002), ao último
   toque **com `submitted_at` < meia-noite SP do dia seguinte à compra** (`spMidnight`,
-  `src/lib/data.ts:143`; `data_compra` não tem hora). Hoje `getLeadsPorEmail` pega a resposta mais
+  `src/lib/data.ts:143`; `data_compra` não tem hora). Antes desta feature, `getLeadsPorEmail` pegava a resposta mais
   recente sem esse limite (`src/lib/data.ts:599-600`); a mudança vale também para a tela Vendas
   (doc-sync de README e manual; o spec mede quantas vendas mudam de origem).
 - **CAC/ROAS por janela de venda não é coorte**: a venda de hoje pode vir de lead de semanas atrás,
@@ -167,7 +167,7 @@ Cortes e amostras são decisão minha, reversível (constante).
 | Falha | Efeito |
 |---|---|
 | Zernio fora / timeout / 5xx / 429 | na virada do bloco de 3 h: `—` "Zernio indisponível". Dentro do bloco: último valor bom do bloco, com carimbo "gasto de HH:MM" (≤ 3 h); leads, qualificados, agendamentos e vendas por criativo continuam |
-| Sincronização da Zernio parada | `syncedAt` > 3 h → `—` "gasto desatualizado" (premissa acima) |
+| Sincronização da Zernio parada | `syncedAt` > 5 h → `—` "gasto desatualizado" (premissa acima) |
 | Nome de campanha trocado no meio da janela | gasto e leads em tuplas diferentes → anúncio com 0 leads no ranking e leads em "(lead fora do ranking)"; nada some |
 | Macro crua nas UTMs (`{{ad.name}}`) | "(lead fora do ranking)"; 7 leads em 30 dias (fase 0) |
 | Conta nova de anúncio no mesmo Business | provavelmente entra sem configurar (a árvore trouxe a BM1CA02 sem `adAccountId`). Leitura, não testado |
