@@ -1,6 +1,6 @@
 # System design — integração com a Zernio
 
-Status: proposta (2026-12-28). Nenhum código escrito. Fatos da Zernio vêm da documentação (`docs.zernio.com`, OpenAPI v2 `2.20261228`), **sem chamada autenticada**: tudo marcado *[validar]* depende da API key.
+Status: proposta (2026-12-28). A parte de anúncios foi implementada em `feat-marketing-anuncios` ([system-design-marketing-anuncios.md](system-design-marketing-anuncios.md)). Fatos da Zernio vieram da documentação, sem chamada autenticada. **A fase 0 rodou em 2026-12-29 com a key** (resultado na seção "Fase 0"): a API real é `https://api.zernio.com/v1` (OpenAPI `1.20261229`), e os caminhos `/v2/...` citados nas fases 2 e 3 deste doc não existem nela. Fases 2 e 3 precisam ter os endpoints refeitos antes do spec.
 
 ## Objetivo (escolha do Rafael, 2026-12-28)
 1. **Custo no dash** (só leitura): gasto de anúncio → custo por lead, por agendamento e por venda, CAC e ROAS, por campanha / conjunto / anúncio.
@@ -35,15 +35,15 @@ As UTMs do Meta carregam **nomes**, não ids: `utm_campaign` = nome da campanha 
 
 ## Back-of-envelope
 - **Chamadas à Zernio:** 1 leitura por (janela × página) a cada 60 s no pior caso, com SWR. 6 janelas × 3 telas ÷ 60 s = 0,3 req/s **teto teórico**; real ≪ 1 req/min. Limite da Zernio: 600 req/min por workspace com ≥3 contas (`/guides/rate-limits`). Folga > 1.000×.
-- **Payload:** `GET /v2/ad-accounts/all/campaigns?include=ads&granularity=day&dailyLevel=ad`, 90 dias. Premissa: ~50 anúncios ativos × 90 dias ≈ 4.500 linhas diárias, ~1 MB JSON *[validar]*; "Tudo" vai a ~8×. O Data Cache do Next tem limite de 2 MB por entrada (`node_modules/next/dist/server/lib/incremental-cache/index.js:427`) e, em produção, acima disso só avisa e **não cacheia**. Por isso é obrigatório cachear só o agregado (gasto por dia × campanha/conjunto/anúncio já somado), nunca o JSON cru.
-- **Armazenamento:** zero no nosso lado (fase 1). A Zernio guarda 730 dias de Meta/Google e 365 de TikTok (`/v2/ads/list-ad-account-campaigns`).
-- **CAPI:** ~6 vendas/dia + agendamentos (~dezenas/dia). Limite: 6.000 eventos/min, lote de 1.000 (`/v2/tracking/create-tracking-events`). Um lote por dia resolve.
+- **Payload (medido na fase 0):** `GET /v1/ads/tree?accountId=…&fromDate&toDate&hasDelivery=true&limit=100`, 30 dias, sem série diária: 24 campanhas, 346 anúncios, **2,2 MB, 4,7 s**. Já passa do limite com 30 dias; 90 dias e série diária só aumentam. O Data Cache do Next tem limite de 2 MB por entrada (`node_modules/next/dist/server/lib/incremental-cache/index.js:427`) e, em produção, acima disso só avisa e **não cacheia**. Por isso é obrigatório cachear só o agregado (gasto por dia × campanha/conjunto/anúncio já somado), nunca o JSON cru.
+- **Armazenamento:** zero no nosso lado (fase 1). A Zernio guarda 730 dias de Meta/Google e 365 de TikTok (doc da Zernio; na API v1, `GET /v1/ads` aceita até 730 dias).
+- **CAPI:** ~6 vendas/dia + agendamentos (~dezenas/dia). Limite: 6.000 eventos/min, lote de 1.000 (números da doc da Zernio; endpoint v1 a definir na fase 2). Um lote por dia resolve.
 
 ## Arquitetura
 
 ```
 Vercel (Next 15, server components)
- ├─ src/lib/zernio.ts  ── fetch Bearer ZERNIO_KEY_READ ──▶ api.zernio.com/v2  (leitura, cache 60 s SWR)
+ ├─ src/lib/zernio.ts  ── fetch Bearer ZERNIO_API_KEY ──▶ api.zernio.com/v1  (leitura, cache 60 s SWR)
  │      └─ cache próprio do gasto; join por nome com os agregados de leads/vendas na página (fora das funções calcular*)
  ├─ /api/warm (cron 03:05) ── aquece também o gasto
  └─ /api/conversoes (cron diário, fase 2) ── ZERNIO_KEY_WRITE ──▶ POST /v2/tracking/events
@@ -60,7 +60,7 @@ Medido em 2026-12-28, 90 dias (10.552 leads):
 **Parte A — sem Zernio (dá para fazer já):**
 - **Canal** (agrupamento das variantes): Meta pago (`Meta-Ads`) · Instagram orgânico (`organico`, `Instagram`, `instagramversalhes`, `ig`) · YouTube · Outros · Sem origem (sem UTM) · Teste (`teste_dryos`, fora dos totais ou à parte). Regra numa tabela única no código; valor novo não mapeado cai em "Outros" e aparece.
 - **Posicionamento**: `utm_term` do Meta renomeado e agrupado (Instagram Feed/Reels/Stories, Facebook Feed/Reels/Stories/Vídeo); `{{placement}}` vira "(macro não preenchida)".
-- **Funil por origem**: leads → agendaram → vendas (e faturamento) por canal, posicionamento e anúncio. Vendas ligadas pelo e-mail do lead (último toque, mesma regra da Vendas).
+- **Funil por origem**: leads → agendaram → vendas (e faturamento) por canal, posicionamento e anúncio. Vendas ligadas pelo e-mail ou telefone do lead (último toque até o dia da compra, mesma regra da Vendas; ADR 0002).
 
 - **Ranking de anúncios** (pedido do Rafael: "quais ads estão funcionando mais"): por anúncio, leads, agendamentos, % agendou, vendas, faturamento e % lead → venda; ordenável. Amostra pequena marcada com `*` (mesma regra das outras quebras). Retrato de 2026-12-28 (leads Meta de 90 dias; vendas desde 27/10 pelo último toque Meta do e-mail): `[AD10] [VERSALHES] [BNR] [LD]` 702 leads → 25 vendas, R$ 164 mil; `AD46_VIDEO_APD-BR_CAP` 1.765 leads → 9 vendas, R$ 49 mil.
 
@@ -68,16 +68,36 @@ Medido em 2026-12-28, 90 dias (10.552 leads):
 
 ### Fase 0 — descoberta com a key (pré-requisito de tudo)
 Script local (fora do app) que lista e mede:
-1. `GET /v2/ad-accounts`: contas, plataforma, **moeda e fuso** de cada uma.
+1. `GET /v1/ads/accounts?accountId=…` (feito): contas, plataforma, **moeda e fuso** de cada uma.
 2. Contagem de anúncios ativos (custo acima de 500).
 3. **Taxa de casamento por nível**, 30 dias: % do gasto Meta casado por campanha, por (campanha, conjunto) e por (campanha, conjunto, anúncio); % dos leads Meta casados; nomes repetidos. Medir com match exato e com `chaveNome` (`src/lib/nomes.ts:11-17`, tira acento, caixa e pontuação) e ver se a normalização funde campanhas distintas.
 4. **Frescor:** se a Zernio expõe a última sincronização por conta de anúncio (campo e endpoint). Sem isso, ver "Gasto velho" na fase 1.
 5. **Conversões (para a fase 2):** semântica e retenção de `GET /v2/tracking/events/{eventId}` (por quanto tempo responde; 404 para evento inexistente?) e qual `actionSource` o Meta aceita via Zernio para venda lançada tarde.
 6. Latência e tamanho da resposta da chamada da fase 1.
 
+**Resultado (2026-12-29, key `permission: read`):**
+- Conexão: 1 Business Meta (`metaads`). As campanhas com entrega nos 30 dias estão todas na conta **BM1CA02** (`act_1298650631043487`), não na BM1CA01 que aparece em `GET /v1/accounts`. Moeda **BRL**, fuso **America/Sao_Paulo** (`GET /v1/ads/accounts?accountId=…`). Sem conversão de moeda nem recorte de fuso.
+- Instagram e WhatsApp ainda não conectados.
+- 30 dias (29/11–28/12): R$ 66.560 de gasto, 346 anúncios com entrega, objetivos `OUTCOME_LEADS` (R$ 57.993), `OUTCOME_TRAFFIC`, `OUTCOME_ENGAGEMENT`, `LINK_CLICKS`.
+- Mapeamento das UTMs: campanha = `utm_campaign`, conjunto = `utm_medium`, anúncio = `utm_content`.
+- Casamento com os 3.295 leads `Meta-Ads` do período:
+
+  | nível | gasto total casado | gasto de campanhas de lead casado | leads casados |
+  |---|---|---|---|
+  | campanha | 87,1% | 100% | 99,8% |
+  | campanha + conjunto | 86,3% | 99,0% | 99,8% |
+  | campanha + conjunto + anúncio | 86,0% | 98,7% | 99,8% |
+
+  Exato e `chaveNome` dão o mesmo número. O gasto que não casa é de campanhas sem formulário (tráfego, engajamento, seguidores) e de anúncios de lead que não geraram lead no período. Os leads que não casam (7) têm a macro crua `{{campaign.name}}`. Há 9 tuplas (campanha, conjunto, anúncio) repetidas entre anúncios distintos: o join soma por tupla.
+- Frescor: a resposta traz `syncedAt`; a doc diz releitura ~1×/h.
+- `actions` do Meta trazem `like` (curtida da página), `video_view`, ThruPlay (`videoThruplayWatchedActions`) e `lead`. Nenhuma das 24 campanhas traz ação de seguir o perfil; as de seguidores otimizam `PROFILE_VISIT`/`VISIT_INSTAGRAM_PROFILE`. Custo por seguidor só existe como "misto".
+- Itens 5 (conversões) e 6 (latência da chamada final) ficam para quando a fase for desenhada.
+
 **Critério de saída:** cada nível só aparece na tela se ≥ 90% do gasto Meta casar **naquele nível**. Nível abaixo disso não é exibido; corrigir as UTMs antes (ver "Ids nas UTMs").
 
 ### Fase 1 — indicadores de marketing (só leitura)
+
+> **Substituída** para a página Marketing por [system-design-marketing-anuncios.md](system-design-marketing-anuncios.md) (2026-12-29): base de custo, recortes, cache, falha e critério de saída de lá prevalecem sobre esta seção.
 
 **Indicadores**, por plataforma → campanha → conjunto → anúncio:
 | Etapa | Indicador | Fonte |
@@ -93,7 +113,7 @@ Script local (fora do app) que lista e mede:
 | Indicador | Conta | Leitura |
 |---|---|---|
 | Custo por seguidor (misto) | investimento total ÷ novos seguidores do Instagram na janela | inclui seguidor orgânico → subestima o custo real; rotulado "misto" |
-| Custo por seguidor (atribuído) | investimento ÷ seguidores que o Meta atribui ao anúncio | só se o Meta devolver a ação de seguir no `actions` do anúncio *[validar na fase 0]* |
+| Custo por seguidor (atribuído) | investimento ÷ seguidores que o Meta atribui ao anúncio | **fora**: nenhuma das 24 campanhas com entrega nos 30 dias da fase 0 traz ação de seguir em `actions` |
 | Custo por visita ao perfil, por engajamento, por visualização de vídeo (ThruPlay/CPV) | investimento ÷ ação correspondente | idem: depende das ações que o Meta devolve via Zernio |
 - Seguidores só existem a partir do dia em que a conta do Instagram for conectada na Zernio (snapshots diários dela). Antes disso, `—`.
 - A fase 0 lista os objetivos das campanhas e as chaves de `actions` que vêm de verdade; só entra na tela o indicador cuja ação existe.
@@ -102,13 +122,13 @@ Script local (fora do app) que lista e mede:
 - Taxa clique → lead só no nível que casar (fase 0) e só para Meta; o clique do Meta não é sessão no site, então a taxa é indicativa.
 
 **Custo e funil:**
-- **Fonte:** `GET /v2/ad-accounts/all/campaigns?include=ads&granularity=day&dailyLevel=ad&fromDate&toDate`, paginado por `cursor` (`limit` ≤ 100). Uma chamada traz campanha → conjunto → anúncio com `daily[].spend`.
+- **Fonte:** `GET /v1/ads/tree` (campanha → conjunto → anúncio, com `metrics` somadas na janela; `timeIncrement=1` + `dailyLevel` para série diária), paginado por `page` no nível da campanha (`limit` ≤ 100). Lê o que a Zernio guardou; ela relê a conta ~1×/h.
 - **Cache e isolamento:** `unstable_cache` **própria** para o gasto (não dentro das funções de leads/vendas), com a chave de janela das telas e `CACHE_S`; erro capturado **fora** do cache (para não cachear `null`) e card em `Suspense`, no padrão de `getPresencaClosers` (`src/lib/vendas.ts:301-323`). Timeout de 5 s no **total** da paginação, não por página.
 - **Join:** pela tupla (campanha, conjunto, anúncio), com a normalização que a fase 0 escolher. Dia do gasto = dia no fuso da conta de anúncio; o dash usa SP (UTC-3). Se a conta não estiver em `America/Sao_Paulo`, o recorte diário diverge — a fase 0 decide.
 - **Telas:**
   - Captação: tile "Investimento" e "Custo por lead"; colunas Custo e CPL no card de campanha (e conjunto/anúncio, quando existir card).
   - Agenda: nada. As janelas dela são por data da reunião e incluem futuro (`AGENDA_KEYS`, `src/lib/agenda.ts:87`); gasto não tem par ali. O custo por agendamento fica na Captação.
-  - Vendas: CAC e ROAS. **Trabalho novo:** hoje a venda só chega à *fonte* do lead (`getLeadsPorEmail` seleciona `utm_source`, `src/lib/data.ts:609`; `LeadDaVenda` não tem campanha, `data.ts:582-589`). Acrescentar `utm_campaign/medium/content` ao select e ao tipo. Regra de atribuição herdada: resposta **mais recente** do e-mail = último toque (`data.ts:599-600`).
+  - Vendas: CAC e ROAS. **Feito em `marketing-anuncios`:** ligação por e-mail ou telefone, último toque até o dia da compra (`src/lib/atribuicao.ts`, ADR 0002); o texto a seguir é o retrato anterior. **Trabalho novo:** hoje a venda só chega à *fonte* do lead (`getLeadsPorEmail` seleciona `utm_source`, `src/lib/data.ts:609`; `LeadDaVenda` não tem campanha, `data.ts:582-589`). Acrescentar `utm_campaign/medium/content` ao select e ao tipo. Regra de atribuição herdada: resposta **mais recente** do e-mail = último toque (`data.ts:599-600`).
   - Linha **"(gasto sem lead)"** sempre visível: gasto cujo nome não casou. Nunca descartar em silêncio.
 
 **Definições (o spec herda como critério de aceite):**
@@ -141,7 +161,7 @@ Script local (fora do app) que lista e mede:
 - **Key separada** (`permission: write`, escopo do profile); a de leitura continua read-only. Ganho limitado: as duas ficam nas envs do mesmo projeto Vercel e qualquer código de servidor lê ambas. Aceito.
 
 ### Fase 3 — social orgânico
-- `GET /v2/metrics/accounts?metrics=followers,followersGrowth&granularity=day` e `GET /v2/metrics/posts?syncStatus=synced`. Atualização diária/~90 min.
+- `GET /v1/metrics/accounts` e `GET /v1/metrics/posts` (caminhos conferidos no OpenAPI v1; parâmetros a conferir). Atualização diária/~90 min.
 - Histórico de seguidores do Instagram só a partir da conexão (snapshots da Zernio) — o card nasce vazio e enche com o tempo.
 - Tela nova ou seção na Captação: decidir no spec.
 

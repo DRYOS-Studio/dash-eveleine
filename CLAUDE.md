@@ -27,3 +27,12 @@
   PR #16). Em 2026-12-28 eram 116 vendas: 114 pelo faturamento e 2 só pelo caixa. O limite fica
   em 100 porque existe produto real de R$ 397. Se o time passar a digitar em reais, nada quebra;
   um produto que custe de verdade menos de R$ 100 seria lido errado.
+
+- **Venda → lead tem uma regra só** (`src/lib/atribuicao.ts`, ADR 0002, decidido pelo Rafael em
+  2026-12-28): e-mail ou telefone, última resposta até o fim do dia da compra. Telefone sem o +55,
+  pelos 11 finais; telefone com 5 e-mails diferentes ou mais não liga (é de equipe/teste; esse
+  corte é decisão do TLC em 2026-12-29, **a confirmar com o Rafael**). Vendas e Marketing
+  usam a mesma ligação (`getLigacoes`); mudar a regra muda as duas telas. Nenhum cache de vendas
+  guarda e-mail ou telefone de comprador: o contato só é lido dentro de `getLigacoes`.
+- **Marketing usa a Zernio só para leitura** (`ZERNIO_API_KEY`, `permission: read`). O envio de
+  WhatsApp do PRD vai precisar de outra key, com escrita.

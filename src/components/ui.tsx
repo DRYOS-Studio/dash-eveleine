@@ -8,6 +8,8 @@ import { CACHE_S, type Breakdown } from "@/lib/data";
 export const nf = (n: number) => n.toLocaleString("pt-BR");
 export const pf = (n: number) =>
   n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
+export const brl = (n: number) =>
+  n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 export const fmtDate = (d: string) => d.split("-").reverse().join("/");
 export const diaMes = (d: string) => d.slice(8, 10);
 export const taxa = (parte: number, total: number) => (total ? (parte / total) * 100 : 0);

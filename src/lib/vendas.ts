@@ -1,72 +1,26 @@
 import "server-only";
-import { unstable_cache } from "next/cache";
-import { supabaseAdmin } from "./supabase";
 import {
-  CACHE_S,
-  getLeadsPorEmail,
-  normEmail,
   porScoreDesc,
   rotuloScoreNovo,
   spMidnight,
   spToday,
   type Period,
 } from "./data";
+import { getVendasRows, VALOR_MIN, type Row } from "./vendas-tabela";
+import { getLigacoes, type LeadDaVenda, type Ligacoes } from "./lead-da-venda";
 import { getPresencaPorHost, type PresencaHost } from "./agenda";
 import { canonizar, chaveNome } from "./nomes";
 import { emReais } from "./milhar";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Página de Vendas. Fonte: `vendas_versalhes` (espelho do board de vendas, com
-// dados desde 27/10/2026). A tabela tem PII — documento, endereço, nascimento,
-// comprovantes — e nada disso é selecionado aqui: só o que vira agregado. O
-// e-mail entra apenas em memória, para ligar a venda ao lead (origem/score).
-//
-// RLS ligado e sem policy para anon: só a service_role lê. Com chave anon a
-// resposta é 200 com lista vazia, sem erro — daí `tabelaVazia`.
+// Página de Vendas. Leitura da tabela em vendas-tabela.ts (sem contato); ligação venda → lead em
+// lead-da-venda.ts (e-mail ou telefone, último toque até o dia da compra — ADR 0002). A junção
+// acontece aqui, fora de qualquer cache: as duas leituras têm cache próprio, e um cache por fora
+// faria o de dentro ser ignorado.
 //
 // Leitura de campos (a confirmar com quem opera o board): `faturamento` = valor
 // do contrato; `caixa` = quanto já entrou. Se isso estiver errado, "a receber" e
 // "% recebido" mentem.
-
-const TABELA = "vendas_versalhes";
-const PAGE = 1000;
-
-/**
- * Abaixo disto, depois de `emReais` (milhar.ts), a venda não tem valor de contrato utilizável
- * (na prática: campo vazio ou zero no board). Conta como venda, mas fica fora de receita,
- * ticket e rankings. Decisão do Rafael.
- */
-export const VALOR_MIN = 100;
-
-const COLS = [
-  "id",
-  "data_compra",
-  "faturamento",
-  "caixa",
-  "produto",
-  "forma_pagamento",
-  "funil",
-  "closer",
-  "agendado_por",
-  "contrato_assinado",
-  "pais",
-  "email",
-].join(", ");
-
-type Row = {
-  id: number;
-  data_compra: string | null;
-  faturamento: number | string | null;
-  caixa: number | string | null;
-  produto: string | null;
-  forma_pagamento: string | null;
-  funil: string | null;
-  closer: string | null;
-  agendado_por: string | null;
-  contrato_assinado: string | null;
-  pais: string | null;
-  email: string | null;
-};
 
 export type LinhaVenda = { label: string; vendas: number; faturamento: number; caixa: number };
 /** Closer + presença do anfitrião de mesmo nome na Agenda; null = sem anfitrião correspondente. */
@@ -91,8 +45,10 @@ export type Vendas = {
   mediana: number | null;
   maior: { valor: number; pct: number } | null;
   internacional: number; // entre as válidas
-  /** Vendas válidas que acharam lead pelo e-mail. */
+  /** Vendas válidas que acharam lead (e-mail ou telefone, ADR 0002). */
   comLead: number;
+  /** Vendas válidas mais novas que a última ligação ao lead: ficam no balde "(ligação pendente)". */
+  pendentes: number;
   ciclo: { mediana: number | null; n: number };
   daily: DiaVenda[];
   byUtm: LinhaVenda[];
@@ -111,6 +67,7 @@ export type Vendas = {
 };
 
 const SEM_LEAD = "(sem lead)";
+const PENDENTE = "(ligação pendente)";
 
 const num = (v: number | string | null) => (v === null || v === "" ? 0 : Number(v));
 const txt = (v: string | null, vazio: string) => (v ?? "").trim() || vazio;
@@ -141,36 +98,14 @@ const diasEntre = (a: string, b: string) =>
 /** `submitted_at` ISO-UTC → data-calendário de São Paulo (UTC-3, sem DST). */
 const dataSP = (iso: string) => new Date(Date.parse(iso) - 3 * 3600_000).toISOString().slice(0, 10);
 
-async function lerVendas(p: Period): Promise<Row[]> {
-  const out: Row[] = [];
-  for (let page = 0; ; page++) {
-    let q = supabaseAdmin.from(TABELA).select(COLS);
-    if (p.fromDate) q = q.gte("data_compra", p.fromDate);
-    if (p.toDate) q = q.lte("data_compra", p.toDate);
-    const { data, error } = await q
-      .order("id", { ascending: true })
-      .range(page * PAGE, page * PAGE + PAGE - 1);
-    if (error) throw new Error(error.message);
-    const batch = (data ?? []) as unknown as Row[];
-    out.push(...batch);
-    if (batch.length < PAGE) break;
-  }
-  return out;
-}
-
-async function totalNaTabela(): Promise<number> {
-  const { count, error } = await supabaseAdmin
-    .from(TABELA)
-    .select("id", { count: "exact", head: true });
-  if (error) throw new Error(error.message);
-  return count ?? 0;
-}
-
-export async function calcularVendas(p: Period): Promise<Vendas> {
-  const [rows, naTabela] = await Promise.all([lerVendas(p), totalNaTabela()]);
-
+export function calcularVendas(
+  { geradoEm, rows, naTabela }: { geradoEm: string; rows: Row[]; naTabela: number },
+  ligacoes: Ligacoes,
+  p: Period,
+): Vendas {
   const validasRows = rows.filter((r) => emReais(r.faturamento) >= VALOR_MIN);
-  const leads = await getLeadsPorEmail(validasRows.map((r) => normEmail(r.email)));
+  const vistas = new Set(ligacoes.ids);
+  const leads = new Map<number, LeadDaVenda>(ligacoes.entradas);
 
   // Janela das reuniões a cruzar: do dia da PRIMEIRA venda da janela até agora. A tabela só
   // tem vendas desde 27/10/2026; começar no início do filtro ("30 dias") listaria no
@@ -201,6 +136,7 @@ export async function calcularVendas(p: Period): Promise<Vendas> {
   let aReceber = 0;
   let internacional = 0;
   let comLead = 0;
+  let pendentes = 0;
   let caixaSemValor = 0;
   let corrigidasMilhar = 0;
   const valores: number[] = [];
@@ -221,22 +157,26 @@ export async function calcularVendas(p: Period): Promise<Vendas> {
     valores.push(fat);
     if (chaveNome(r.pais ?? "") !== "brasil" && (r.pais ?? "").trim()) internacional++;
 
-    const lead = leads.get(normEmail(r.email));
+    const pendente = !vistas.has(r.id);
+    const lead = pendente ? undefined : leads.get(r.id);
+    const semLead = pendente ? PENDENTE : SEM_LEAD;
+    if (pendente) pendentes++;
     if (lead) comLead++;
     if (lead && r.data_compra) {
+      // primeiroContato já é ≤ fim do dia da compra (atribuicao.ts); d < 0 não acontece
       const d = diasEntre(dataSP(lead.primeiroContato), r.data_compra);
-      if (d >= 0) ciclos.push(d); // lead que respondeu depois da compra não mede ciclo
+      if (d >= 0) ciclos.push(d);
     }
 
-    somar(mUtm, lead ? lead.utmSource : SEM_LEAD, fat, cx);
+    somar(mUtm, lead ? lead.utmSource : semLead, fat, cx);
     somar(mFunil, txt(r.funil, "(sem funil)"), fat, cx);
     somar(
       mScore,
-      lead ? (lead.score === null ? "(sem score)" : `Score ${lead.score}`) : SEM_LEAD,
+      lead ? (lead.score === null ? "(sem score)" : `Score ${lead.score}`) : semLead,
       fat,
       cx,
     );
-    somar(mScoreNovo, lead ? rotuloScoreNovo(lead.scoreNovo) : SEM_LEAD, fat, cx);
+    somar(mScoreNovo, lead ? rotuloScoreNovo(lead.scoreNovo) : semLead, fat, cx);
     somar(mCloser, canonCloser(txt(r.closer, "(sem closer)")), fat, cx);
     somar(mAgendador, canonAgendador(txt(r.agendado_por, "(sem agendador)")), fat, cx);
     somar(mForma, txt(r.forma_pagamento, "(sem forma)"), fat, cx);
@@ -260,7 +200,7 @@ export async function calcularVendas(p: Period): Promise<Vendas> {
   const maiorValor = valores.length ? Math.max(...valores) : null;
 
   return {
-    geradoEm: new Date().toISOString(),
+    geradoEm: geradoEm < ligacoes.geradoEm ? geradoEm : ligacoes.geradoEm,
     tabelaVazia: naTabela === 0,
     total: rows.length,
     validas: validasRows.length,
@@ -275,6 +215,7 @@ export async function calcularVendas(p: Period): Promise<Vendas> {
     maior: maiorValor === null ? null : { valor: maiorValor, pct: (maiorValor / faturamento) * 100 },
     internacional,
     comLead,
+    pendentes,
     ciclo: { mediana: mediana(ciclos), n: ciclos.length },
     daily: [...mDia.values()].sort((a, b) => a.date.localeCompare(b.date)),
     byUtm: ordenar(mUtm),
@@ -290,11 +231,11 @@ export async function calcularVendas(p: Period): Promise<Vendas> {
   };
 }
 
-/** Leitura com cache de CACHE_S; a chave é a janela de datas do filtro. */
-export const getVendas = (p: Period): Promise<Vendas> =>
-  unstable_cache(() => calcularVendas(p), ["vendas-v3", p.fromDate ?? "", p.toDate ?? ""], {
-    revalidate: CACHE_S,
-  })();
+/** Sem cache próprio: junta as duas leituras cacheadas (vendas-rows-v1 por janela, ligacoes-v1 único). */
+export async function getVendas(p: Period): Promise<Vendas> {
+  const [rows, ligacoes] = await Promise.all([getVendasRows(p), getLigacoes()]);
+  return calcularVendas(rows, ligacoes, p);
+}
 
 /**
  * Liga cada closer ao anfitrião de mesmo nome na Agenda (por grafia — nomes.ts) e
