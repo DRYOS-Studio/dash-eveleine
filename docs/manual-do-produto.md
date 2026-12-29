@@ -1,26 +1,26 @@
 # Manual do produto — o que cada indicador mede
 
-Definição de cada número das três telas: o que entra na conta, o que fica de fora e onde
+Definição de cada número das quatro telas: o que entra na conta, o que fica de fora e onde
 ele pode enganar. Escrito para quem **lê** a dash, não para quem a mantém — a parte
 técnica está no [README](../README.md).
 
-As contas descritas aqui saem de `src/lib/data.ts` (Captação), `src/lib/agenda.ts`
-(Agenda) e `src/lib/vendas.ts` (Vendas). Se uma delas mudar, este arquivo mente até ser
+As contas descritas aqui saem de `src/lib/marketing-calc.ts` (Marketing), `src/lib/data.ts`
+(Captação), `src/lib/agenda.ts` (Agenda) e `src/lib/vendas.ts` (Vendas). Se uma delas mudar, este arquivo mente até ser
 corrigido junto.
 
 ---
 
 ## Como ler
 
-As três telas contam coisas diferentes, e a diferença está em **qual data elas usam para
+As telas contam coisas diferentes, e a diferença está em **qual data elas usam para
 decidir o que entra no período**.
 
-| | Captação | Agenda | Vendas |
-| --- | --- | --- | --- |
-| Conta | Respostas de formulário | Reuniões do Calendly | Vendas do board comercial |
-| Data que filtra | Quando a pessoa **respondeu** o formulário | Quando a reunião **acontece** | Data da **compra** |
-| Janelas | Hoje, Ontem, 7, 30, 90 dias, Tudo | Hoje, Amanhã, Próx. 7 dias, Últ. 7 dias, Este mês | Hoje, Ontem, 7, 30, 90 dias, Tudo |
-| Olha para | Só para trás | Para trás **e para frente** | Só para trás |
+| | Marketing | Captação | Agenda | Vendas |
+| --- | --- | --- | --- | --- |
+| Conta | Gasto do Meta, leads do Meta e as vendas deles | Respostas de formulário | Reuniões do Calendly | Vendas do board comercial |
+| Data que filtra | Três ao mesmo tempo: dia do **gasto**, dia da **resposta** e dia da **compra** | Quando a pessoa **respondeu** o formulário | Quando a reunião **acontece** | Data da **compra** |
+| Janelas | Hoje, Ontem, 7, 30, 90 dias, Tudo (custo só nos últimos 90 dias) | Hoje, Ontem, 7, 30, 90 dias, Tudo | Hoje, Amanhã, Próx. 7 dias, Últ. 7 dias, Este mês | Hoje, Ontem, 7, 30, 90 dias, Tudo |
+| Olha para | Só para trás | Só para trás | Para trás **e para frente** | Só para trás |
 
 Por isso a Agenda tem "Amanhã" e "Próximos 7 dias" e a Captação não: uma reunião pode estar
 marcada para depois de hoje, uma resposta de formulário não pode ter sido enviada no futuro.
@@ -31,7 +31,7 @@ marcada para depois de hoje, uma resposta de formulário não pode ter sido envi
 > dia da compra, que pode ser semanas depois da resposta e da reunião (mediana de 6 a 7
 > dias entre o primeiro contato e a compra em 2026-11-03).
 
-As três usam horário de São Paulo, fixado em UTC−3 no código, sem horário de verão. Todas
+Todas usam horário de São Paulo, fixado em UTC−3 no código, sem horário de verão. Todas
 aceitam intervalo personalizado (campos *De* e *até*), e em todas o dia final entra
 inteiro.
 
@@ -180,7 +180,7 @@ agregados — nenhum nome de comprador, documento ou endereço sai do banco para
 | A receber | Faturamento − caixa, venda a venda; uma venda com caixa acima do contrato não gera "a receber" negativo |
 | Ticket médio | Faturamento ÷ vendas com valor. Ao lado, a **mediana** (a venda do meio) |
 | Maior venda | Maior valor de contrato e quanto ele pesa no faturamento |
-| Ciclo de venda | Mediana de dias entre a resposta de formulário mais antiga do mesmo e-mail e a compra |
+| Ciclo de venda | Mediana de dias entre a resposta de formulário mais antiga (mesmo e-mail ou telefone) até o dia da compra e a compra |
 | Internacional | Vendas com valor cujo país não é Brasil |
 
 **Faturamento e caixa são uma leitura nossa do board:** faturamento = valor do contrato,
@@ -199,10 +199,12 @@ R$ 397).
 de faturamento, ticket e rankings, e a tela avisa quantas são. Ficar de fora não significa
 "venda inválida": o mais provável é que o valor ainda não foi preenchido.
 
-**Origem.** A venda é ligada ao lead **pelo e-mail**; o formulário, a UTM e o score vêm da
-resposta **mais recente** daquele e-mail. Venda sem lead aparece como `(sem lead)`. O
-telefone não é usado: varrê-lo custaria 22 mil linhas por visita e, medido, só acrescentaria
-2 das 33 vendas.
+**Origem.** A venda é ligada ao lead **pelo e-mail ou pelo telefone**; o formulário, a UTM e o
+score vêm da **última resposta até o dia da compra** (resposta posterior à compra não muda a
+origem). Telefone repetido em 5 e-mails diferentes ou mais é de equipe ou teste e não liga. Venda
+sem lead aparece como `(sem lead)`; venda lançada depois da última leitura aparece por alguns
+minutos como `(ligação pendente)`. Venda sem data de compra não tem lead (não há como saber o que
+veio antes dela).
 
 **Time comercial.** O closer da venda é ligado ao anfitrião de mesmo nome na Agenda, e a
 tela mostra as reuniões concluídas e o no-show dele **do dia da primeira venda da janela até
@@ -217,6 +219,42 @@ tela o trata como outra pessoa e o no-show dele fica `—`.
 
 **Contrato assinado** é mostrado como vem do board, com faturamento e caixa ao lado. Compare as
 colunas antes de usar a assinatura como sinal de venda confirmada.
+
+---
+
+## Marketing — anúncios do Meta
+
+**De onde vem.** O gasto vem da Zernio, que relê a conta do Meta cerca de 1 vez por hora; os
+leads, da coluna `utm_source = Meta-Ads` dos formulários; as vendas, da mesma ligação venda →
+lead da tela Vendas (as duas telas nunca discordam sobre a origem de uma venda).
+
+**Anúncio = nome.** A UTM do Meta traz nomes, não ids: campanha (`utm_campaign`), conjunto
+(`utm_medium`) e anúncio (`utm_content`). O ranking soma pelo nome do anúncio. Lead de nome que a
+Zernio não conhece como campanha de lead vai para "(fora do ranking)", e a linha "Leads do Meta no
+ranking" fica vermelha quando menos de 95% deles entram no ranking numa janela de 7 dias ou mais
+(nome de anúncio mudado na UTM, por exemplo).
+
+**Qualificado = score novo 10 ou 3** (os únicos que agendam). Medido desde 10/12, quando o score
+novo passou a ser gravado em todo lead; janela anterior mostra `—`.
+
+**CAC e ROAS** usam o gasto em campanhas de lead desde 27/10 (início da tabela de vendas).
+
+**▲ e ▼** comparam o anúncio com a média dos outros na mesma janela: ▲ melhor (custo um terço
+menor, ou taxa 50% maior), ▼ pior. Sem marca com amostra pequena demais: menos de 20 leads (CPL),
+menos de 20 leads desde 10/12 (% e custo por qualificado) ou menos de 5 vendas (CAC, ROAS). A linha
+diz qual amostra faltou.
+
+**Quando aparece `—` no custo.** Janela além dos últimos 90 dias ("Tudo"); Zernio fora do ar;
+histórico ainda importando; leitura da Zernio com mais de 5 h. Janela de um dia só que é hoje
+esconde CPL, custo por qualificado, CAC e ROAS (o dia ainda está acontecendo); janela que termina
+ontem esconde os mesmos até a Zernio reler a conta depois da meia-noite. O gasto na tela foi lido
+da Zernio há no máximo 3 h, e a Zernio leu o Meta há no máximo 5 h: a página mostra as duas horas
+("gasto de HH:MM · Zernio leu às HH:MM"). Anúncio que só gastou antes da janela e recebeu lead
+nela mostra CPL `—` (o custo daquele lead não é zero, só não é conhecido).
+
+**Campanhas.** O bloco de baixo lista todas as campanhas com entrega, de qualquer objetivo, com
+alcance (pessoas únicas na janela) e frequência. Alcance não se soma entre anúncios; por isso a
+linha de anúncio mostra `—`.
 
 ---
 
@@ -267,13 +305,13 @@ Cinco limites conhecidos, para ninguém tomar decisão em cima de coisa que a da
    antigo. Nesses casos a reunião aparece na Agenda sem origem identificada — cai no grupo
    "sem lead". Não é falha de preenchimento; é como as duas ferramentas conversam.
 3. **As telas têm fontes separadas.** A Captação e a Vendas leem o Supabase; a Agenda lê a API do
-   Calendly. O banco guarda apenas três campos de Calendly por resposta (`calendly_url`,
+   Calendly; a Marketing junta o gasto da Zernio aos leads e vendas do Supabase. O banco guarda apenas três campos de Calendly por resposta (`calendly_url`,
    `calendly_event_id`, `calendly_invitee_id`) — nenhum horário, status ou anfitrião. Por
    isso "agendou" na Captação e "reunião marcada" na Agenda podem divergir.
-4. **Só a tela de Vendas mede dinheiro, e ela não mede conversão.** Captação e Agenda vão até
-   a reunião acontecer. A Vendas mostra o que foi vendido, mas **não** divide venda por
-   reunião ou por lead: nenhuma taxa de conversão entra na dash. Uma taxa de agendamento alta
-   com poucas vendas depois continua invisível, a não ser que alguém compare as telas à mão.
+4. **Conversão só existe para o Meta.** A Marketing liga gasto, lead, agendamento e venda por
+   anúncio do Meta (CAC, ROAS). Fora do Meta, Captação e Agenda vão até a reunião acontecer e a
+   Vendas mostra o que foi vendido sem dividir venda por reunião ou por lead. Uma taxa de
+   agendamento alta com poucas vendas, em lead orgânico, continua invisível.
 5. **A base de Vendas é curta e depende de preenchimento humano.** A tabela só tem vendas de
    27/10/2026 em diante (2026-11-03: 33 linhas em 5 dias), então qualquer ranking é ordem de
    grandeza, não tendência. E o valor do contrato é preenchido no board por quem vende, sem
@@ -307,7 +345,11 @@ Cinco limites conhecidos, para ninguém tomar decisão em cima de coisa que a da
 | Vendas | Caixa recebido | Soma do que já entrou nessas mesmas vendas |
 | Vendas | A receber | Faturamento − caixa, venda a venda, sem deixar negativo |
 | Vendas | Ticket médio / mediana | Faturamento ÷ vendas com valor; a mediana é a venda do meio |
-| Vendas | Ciclo de venda | Mediana de dias do primeiro contato (resposta mais antiga do e-mail) à compra |
+| Vendas | Ciclo de venda | Mediana de dias do primeiro contato (resposta mais antiga, por e-mail ou telefone, até o dia da compra) à compra |
+| Marketing | Investimento | Gasto de todas as campanhas do Meta na janela (só últimos 90 dias) |
+| Marketing | CPL | Gasto em campanhas de lead ÷ leads do Meta |
+| Marketing | Custo por qualificado | Gasto em campanhas de lead desde 10/12 ÷ leads score novo 10 ou 3 |
+| Marketing | CAC / ROAS | Gasto em campanhas de lead desde 27/10 ÷ vendas de leads do Meta / faturamento dessas vendas ÷ esse gasto |
 | Vendas | No-show do closer | Faltas ÷ reuniões concluídas do anfitrião de mesmo nome na Agenda |
 
 Travessão no lugar do número significa **não medido**, nunca zero. Asterisco na taxa

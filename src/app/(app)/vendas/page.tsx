@@ -9,7 +9,7 @@ import {
   type LinhaVenda,
   type Vendas,
 } from "@/lib/vendas";
-import { Atualizado, Card, FiltroPeriodo, Tile, diaMes, fmtDate, nf, niceMax, pf, taxa, Esqueleto } from "@/components/ui";
+import { Atualizado, Card, FiltroPeriodo, Tile, brl, diaMes, fmtDate, nf, niceMax, pf, taxa, Esqueleto } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 // título por tela: com <Link> a troca é navegação cliente, e o anunciador de rota do Next
@@ -19,9 +19,6 @@ export const metadata = { title: "Vendas · Versalhes" };
 const MIN_DIAS_GRAFICO = 3; // com 1 ou 2 dias o gráfico não diz nada que os KPIs já não digam
 // Mesma convenção da Agenda: abaixo disso a taxa é ruído de amostra, não desempenho.
 const N_BAIXO = 10;
-
-const brl = (n: number) =>
-  n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 
 /** Eixo do gráfico: R$ 50 mil em vez de R$ 50.000. */
 const brlEixo = (n: number) =>
@@ -460,14 +457,14 @@ async function Conteudo({ sp }: { sp: { range?: string; from?: string; to?: stri
           <div className="grid gap-4 md:grid-cols-2">
             <Card
               title="Por origem (UTM)"
-              sub={`Ligada ao lead pelo e-mail — ${nf(v.comLead)} de ${nf(v.validas)} vendas acharam lead.`}
+              sub={`Ligada ao lead pelo e-mail ou telefone, última resposta até o dia da compra — ${nf(v.comLead)} de ${nf(v.validas - v.pendentes)} vendas acharam lead.${v.pendentes ? ` ${nf(v.pendentes)} vendas novas ainda sem ligação ao lead.` : ""}`}
             >
               <TabelaQuebra linhas={v.byUtm} coluna="UTM source" />
             </Card>
             <Card title="Por funil" sub="Funil registrado na venda.">
               <TabelaQuebra linhas={v.byFunil} coluna="Funil" />
             </Card>
-            <Card title="Por score do lead" sub="Score da resposta mais recente do mesmo e-mail.">
+            <Card title="Por score do lead" sub="Score da última resposta (e-mail ou telefone) até o dia da compra.">
               <TabelaQuebra linhas={v.byScore} coluna="Score" />
             </Card>
             <Card title="Por quem agendou" sub="Tráfego, SDR, social seller ou formulário.">
@@ -475,7 +472,7 @@ async function Conteudo({ sp }: { sp: { range?: string; from?: string; to?: stri
             </Card>
             <Card
               title="Por score novo do lead"
-              sub="Score novo da resposta mais recente do mesmo e-mail · lead sem esse valor aparece como Score antigo."
+              sub="Score novo da última resposta (e-mail ou telefone) até o dia da compra · lead sem esse valor aparece como Score antigo."
               wide
             >
               <TabelaQuebra linhas={v.byScoreNovo} coluna="Score novo" />

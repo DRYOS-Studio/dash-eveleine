@@ -116,17 +116,24 @@ confirmá-lo na documentação pública — o cliente usa teto de concorrência 
 
 ## Vendas (página `/vendas`)
 
-Lê `vendas_versalhes` (espelho do board comercial; dados desde 27/10/2026) em `src/lib/vendas.ts`.
+Lê `vendas_versalhes` (espelho do board comercial; dados desde 27/10/2026) em `src/lib/vendas-tabela.ts`
+(dono da tabela) e junta com a ligação venda → lead de `src/lib/lead-da-venda.ts` em `src/lib/vendas.ts`.
 Contas e leitura dos campos: [manual do produto](docs/manual-do-produto.md#vendas--receita-origem-e-time-comercial).
 
-- **PII:** a tabela guarda documento, endereço, nascimento e comprovantes. O `select` lista só
-  as colunas que viram agregado (`COLS` em `vendas.ts`); o e-mail entra em memória, para ligar
-  a venda ao lead, e nunca é renderizado. Não adicione colunas sensíveis ao `COLS`.
+- **PII:** a tabela guarda documento, endereço, nascimento e comprovantes. O `select` cacheado lista
+  só as colunas que viram agregado (`COLS` em `vendas-tabela.ts`, sem e-mail nem telefone). E-mail e
+  telefone saem só por `lerContatosDasVendas()`, sem cache, dentro de `getLigacoes`; o valor cacheado
+  de lá leva a venda já resolvida (form, UTMs, score), sem contato. Não adicione colunas sensíveis ao `COLS`.
 - **RLS sem policy para anon:** exige `SUPABASE_SERVICE_ROLE_KEY` de verdade. Com chave `anon`
   a tabela volta vazia, sem erro — a página detecta (contagem total = 0) e mostra um card de
   aviso em vez de zeros.
-- **Venda → lead é só por e-mail** (`getLeadsPorEmail`, em lotes de 100). O telefone exigiria
-  varrer a view inteira (22 mil linhas) e só acrescentaria 2 de 33 vendas.
+- **Venda → lead por e-mail ou telefone** (regra única em `src/lib/atribuicao.ts`, [ADR 0002](docs/adr/0002-venda-lead-email-ou-telefone.md)):
+  vale a última resposta até o fim do dia da compra; telefone sem o +55, pelos 11 finais, e
+  telefone com 5 e-mails diferentes ou mais não liga. O `whatsapp` vem com máscara, então
+  `getLigacoes` varre a view inteira uma vez (cache único `ligacoes-v1`, ~6 s frio) para todas as
+  vendas. Venda mais nova que a última varredura aparece como "(ligação pendente)" até a renovação.
+  **Não chame `getLigacoes` de dentro de outro `unstable_cache`**: o de dentro é ignorado e a
+  varredura roda uma vez por chave de fora.
 - **Valor em milhares:** `emReais` (`src/lib/milhar.ts`) multiplica por 1000 faturamento e
   caixa entre 0 e 100 (`15` = R$ 15.000, confirmado pelo Rafael em 2026-12-28).
 - **`VALOR_MIN = 100`:** venda com faturamento (já corrigido) abaixo disso, na prática vazio
@@ -140,9 +147,26 @@ Contas e leitura dos campos: [manual do produto](docs/manual-do-produto.md#venda
   similaridade, de propósito** — "Thaise Vianna" e "Thais Santos" são pessoas diferentes.
 - Se o Calendly estiver sem token ou fora do ar, a página segue e o no-show do closer vira `—`.
 
+## Marketing (página `/marketing`)
+
+Anúncios do Meta lidos da Zernio (`GET /v1/ads/tree`, chave só de leitura em `ZERNIO_API_KEY`) em
+`src/lib/zernio.ts`, compostos com os leads Meta e as vendas em `src/lib/marketing.ts`; as contas são
+puras em `src/lib/marketing-calc.ts`. Desenho: [system design](docs/design/system-design-marketing-anuncios.md),
+[ADR 0001](docs/adr/0001-gasto-zernio-cache-por-bloco.md). Contas: [manual](docs/manual-do-produto.md#marketing--anúncios-do-meta).
+
+- **Chamada A** (gasto diário por anúncio, 90 dias): cache `zernio-a-v1` por **bloco de 3 h**
+  (`revalidate` 900). A 1ª visita de cada bloco espera a Zernio (8–12 s medidos; teto 25 s). Fora dos
+  90 dias ("Tudo") não há custo. **Chamada B** (totais por campanha, alcance) tem chave por janela.
+- **Falha não vira zero:** Zernio fora, 202, `syncedAt` > 5 h ou valor nosso > 3 h → custo `—` com o
+  motivo; leads, qualificados e vendas por anúncio continuam.
+- **Junção fora dos caches**, como na Vendas: as duas telas usam `getVendasRows` + `getLigacoes`.
+- `ZERNIO_BASE_URL` só vale fora da Vercel (Zernio falsa dos testes locais) e só com https ou localhost.
+- O warm aquece só os leads Meta; a Zernio fica de fora (a chave muda a cada 3 h).
+
 ## Cache
 
-As leituras do Supabase (`getLeads`, a cola evento→lead, os deals de no-show, `getVendas`) e a
+As leituras do Supabase (`getLeads`, a cola evento→lead, os deals de no-show, `getVendasRows`,
+`getLigacoes`, os leads Meta da Marketing) e a
 presença por anfitrião passam por `unstable_cache` com **`CACHE_S = 60`** (`src/lib/data.ts`): uma
 visita repetida não repagina a view inteira. Passados 60 s o Next serve o valor guardado na hora
 e o renova em segundo plano (stale-while-revalidate): a visita seguinte já vê o dado novo, mas a
@@ -182,11 +206,12 @@ entram no carimbo da Agenda.
    - `CALENDLY_TOKEN` — Personal Access Token de admin/owner (a `/agenda` exige; a `/vendas` usa só para o no-show do closer e segue sem ele)
    - `CALENDLY_ORG_URI` — opcional; vazio = descoberto via `GET /users/me`
    - `CRON_SECRET` — segredo do cron de aquecimento (ausente = `/api/warm` responde 401)
+   - `ZERNIO_API_KEY` — key de leitura da Zernio (ausente = custo `—` "Zernio indisponível" na `/marketing`)
 2. `npm install && npm run dev` → http://localhost:3000
 
 ## Deploy (Vercel)
 
-Novo projeto Vercel apontando pro repo, com as 6 env vars obrigatórias acima
+Novo projeto Vercel apontando pro repo, com as 7 env vars obrigatórias acima
 (`CALENDLY_ORG_URI` é opcional). Push no branch de produção redeploya.
 
 ## Estrutura
@@ -199,7 +224,13 @@ src/
     data.ts       getLeads(period) → funil + quebras · getLeadsByCalendlyEvent() → a cola
     calendly.ts   client da API v2: paginação, teto de concorrência, TTL por idade
     agenda.ts     getAgenda() (camada barata) + getPresenca() (o fan-out caro) + getPresencaPorHost() (sem fan-out)
-    vendas.ts     getVendas(period) → receita, quebras e closer × no-show
+    vendas.ts     getVendas(period) → receita, quebras e closer × no-show (junta as duas leituras abaixo)
+    vendas-tabela.ts  dono de vendas_versalhes: getVendasRows (cache, sem contato) + lerContatosDasVendas (sem cache)
+    lead-da-venda.ts  getLigacoes(): venda → lead, varredura única, cache sem contato
+    atribuicao.ts     regra venda → lead (puro): e-mail ou telefone, último toque até o dia da compra
+    zernio.ts         adaptador da Zernio: chamada A (gasto diário) e B (campanhas)
+    marketing.ts      getMarketing/getCampanhas: caches e junção da /marketing
+    marketing-calc.ts contas da /marketing (puro): CPL, qualificados, CAC, ROAS, marcas, ranking
     nomes.ts      chaveNome()/canonizar(): mesma pessoa, grafia diferente (acento, caixa, espaço)
     theme.ts      paleta de barras
     constants.ts  nome do cookie
@@ -211,6 +242,8 @@ src/
     login/ + api/login/logout   auth
     (app)/layout.tsx      isAuthenticated() como 2ª linha + navegação
     api/warm/route.ts     aquece o cache dos filtros predefinidos (cron, Bearer CRON_SECRET)
+    (app)/marketing/page.tsx Marketing — anúncios do Meta: custo, qualificados, vendas
+    (app)/error.tsx       erro de leitura em qualquer tela (tentar de novo)
     (app)/page.tsx        Captação — o funil
     (app)/agenda/page.tsx Agenda — reuniões, presença, cancelamento
     (app)/vendas/page.tsx Vendas — receita, origem, time comercial, pagamento

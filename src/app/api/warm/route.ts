@@ -3,8 +3,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getLeads, RANGE_KEYS, resolvePeriod } from "@/lib/data";
 import { AGENDA_KEYS, getAgenda, getPresenca, resolveAgendaPeriod } from "@/lib/agenda";
 import { getPresencaClosers, getVendas } from "@/lib/vendas";
+import { aquecerLeadsMeta } from "@/lib/marketing";
 
-// Aquece o Data Cache dos filtros predefinidos das 3 telas. As chaves do cache incluem a
+// Aquece o Data Cache dos filtros predefinidos das telas (Marketing: só os leads; a Zernio fica
+// de fora, o gasto tem chave por bloco de 3 h e aquecer à 00:05 só serviria o 1º bloco). As chaves do cache incluem a
 // data (a janela "30 dias" de hoje não é a de ontem), então à 00:00 de São Paulo todas
 // viram chaves novas e a 1ª visita de cada filtro esperava a leitura inteira (medido em
 // produção: Captação "Tudo" 7,1 s frio × 0,56 s quente). O cron do vercel.json chama
@@ -71,6 +73,10 @@ export async function GET(req: NextRequest) {
         if (indisponivel) throw new Error("presença por anfitrião indisponível (Calendly)");
       }
     });
+  }
+
+  for (const k of SEM_HOJE) {
+    await medir("marketing", k, () => aquecerLeadsMeta(resolvePeriod({ range: k })));
   }
 
   const ok = itens.every((i) => i.ok);
