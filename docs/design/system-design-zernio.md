@@ -97,6 +97,8 @@ Script local (fora do app) que lista e mede:
 
 ### Fase 1 — indicadores de marketing (só leitura)
 
+> **Substituída** para a página Marketing por [system-design-marketing-anuncios.md](system-design-marketing-anuncios.md) (2026-12-29): base de custo, recortes, cache, falha e critério de saída de lá prevalecem sobre esta seção.
+
 **Indicadores**, por plataforma → campanha → conjunto → anúncio:
 | Etapa | Indicador | Fonte |
 |---|---|---|
